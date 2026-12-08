@@ -18,18 +18,52 @@
   user-select: none;
 }
 
-.editor__text {
+.editor__area {
+  position: relative;
   flex: 1;
   min-width: 0;
+}
+
+// Camada colorida e textarea precisam ter exatamente a mesma caixa e a mesma fonte.
+.editor__highlight,
+.editor__text {
+  position: absolute;
+  inset: 0;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
   margin: 0;
   padding: 8px 12px;
-  color: var(--capy-text);
   font-size: inherit;
   line-height: 18px;
   white-space: pre;
   tab-size: 4;
-  background: transparent;
   border: 0;
+}
+
+.editor__highlight {
+  overflow: hidden;
+  color: var(--capy-text);
+  pointer-events: none;
+
+  code {
+    font: inherit;
+  }
+}
+
+.editor__text {
+  color: var(--capy-text);
+  background: transparent;
   outline: none;
   resize: none;
+}
+
+.editor__text--layered {
+  color: transparent;
+  caret-color: var(--capy-text);
+
+  &::selection {
+    color: transparent;
+    background: color-mix(in srgb, var(--capy-accent) 30%, transparent);
+  }
 }

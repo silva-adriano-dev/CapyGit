@@ -553,3 +553,98 @@ textarea.field__input {
   color: #fff;
   background: var(--capy-danger);
 }
+
+// Realce de sintaxe (classes do highlight.js). Fica global porque o HTML colorido entra via
+// innerHTML, fora do encapsulamento de estilos dos componentes.
+:root {
+  --capy-syntax-keyword: light-dark(#8839ef, #c792ea);
+  --capy-syntax-string: light-dark(#2e7d32, #a6d189);
+  --capy-syntax-number: light-dark(#c2410c, #f4a261);
+  --capy-syntax-comment: light-dark(#7c8594, #6f7a8a);
+  --capy-syntax-function: light-dark(#1d5fd6, #82aaff);
+  --capy-syntax-type: light-dark(#a15c00, #ffcb6b);
+  --capy-syntax-variable: light-dark(#0e7490, #89ddff);
+  --capy-syntax-tag: light-dark(#c0283c, #f07178);
+  --capy-syntax-attribute: light-dark(#9a5b00, #e6b673);
+  --capy-syntax-meta: light-dark(#6b7280, #a0a8b6);
+}
+
+.hljs-keyword,
+.hljs-selector-tag,
+.hljs-doctag,
+.hljs-section {
+  color: var(--capy-syntax-keyword);
+}
+
+.hljs-string,
+.hljs-regexp,
+.hljs-template-tag,
+.hljs-addition,
+.hljs-char\.escape_ {
+  color: var(--capy-syntax-string);
+}
+
+.hljs-number,
+.hljs-literal,
+.hljs-symbol,
+.hljs-bullet {
+  color: var(--capy-syntax-number);
+}
+
+.hljs-comment,
+.hljs-quote {
+  color: var(--capy-syntax-comment);
+  font-style: italic;
+}
+
+.hljs-title,
+.hljs-title.function_,
+.hljs-function .hljs-title {
+  color: var(--capy-syntax-function);
+}
+
+.hljs-title.class_,
+.hljs-title.class_.inherited__,
+.hljs-type,
+.hljs-built_in {
+  color: var(--capy-syntax-type);
+}
+
+.hljs-variable,
+.hljs-template-variable,
+.hljs-params,
+.hljs-property,
+.hljs-variable.language_ {
+  color: var(--capy-syntax-variable);
+}
+
+.hljs-tag,
+.hljs-name,
+.hljs-selector-id,
+.hljs-selector-class,
+.hljs-deletion {
+  color: var(--capy-syntax-tag);
+}
+
+.hljs-attr,
+.hljs-attribute,
+.hljs-selector-attr,
+.hljs-selector-pseudo {
+  color: var(--capy-syntax-attribute);
+}
+
+.hljs-meta,
+.hljs-meta .hljs-keyword,
+.hljs-subst,
+.hljs-punctuation,
+.hljs-operator {
+  color: var(--capy-syntax-meta);
+}
+
+.hljs-emphasis {
+  font-style: italic;
+}
+
+.hljs-strong {
+  font-weight: 700;
+}

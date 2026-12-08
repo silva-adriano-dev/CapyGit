@@ -3,12 +3,19 @@ import {
   Component,
   computed,
   ElementRef,
+  inject,
+  input,
   model,
   output,
   viewChild,
 } from '@angular/core';
+import { MAX_HIGHLIGHT_CHARS, SyntaxHighlighter } from '../../shared/highlight/syntax-highlighter';
 
-/** Editor de texto simples com números de linha, Tab para indentar e Ctrl+S para salvar. */
+/**
+ * Editor de texto com números de linha, realce de sintaxe, Tab para indentar e Ctrl+S para salvar.
+ * O realce fica numa camada por trás do textarea, que tem o texto transparente: o cursor, a seleção
+ * e o desfazer continuam sendo os nativos do navegador.
+ */
 @Component({
   selector: 'app-file-editor',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -19,32 +26,62 @@ import {
         <div>{{ line }}</div>
       }
     </div>
-    <textarea
-      class="editor__text mono"
-      aria-label="Conteúdo do arquivo"
-      spellcheck="false"
-      autocapitalize="off"
-      autocomplete="off"
-      wrap="off"
-      [value]="value()"
-      (input)="value.set($any($event.target).value)"
-      (scroll)="syncGutter($event)"
-      (keydown)="onKeydown($event)"
-    ></textarea>
+    <div class="editor__area">
+      @if (highlighted(); as html) {
+        <pre
+          class="editor__highlight mono"
+          aria-hidden="true"
+          #layer
+        ><code [innerHTML]="html"></code></pre>
+      }
+      <textarea
+        class="editor__text mono"
+        [class.editor__text--layered]="!!highlighted()"
+        aria-label="Conteúdo do arquivo"
+        spellcheck="false"
+        autocapitalize="off"
+        autocomplete="off"
+        wrap="off"
+        [value]="value()"
+        (input)="value.set($any($event.target).value)"
+        (scroll)="syncScroll($event)"
+        (keydown)="onKeydown($event)"
+      ></textarea>
+    </div>
   `,
 })
 export class FileEditor {
   readonly value = model.required<string>();
+  /** Caminho do arquivo, para descobrir a linguagem. */
+  readonly path = input('');
   readonly save = output<void>();
 
+  private readonly highlighter = inject(SyntaxHighlighter);
   private readonly gutter = viewChild.required<ElementRef<HTMLElement>>('gutter');
+  private readonly layer = viewChild<ElementRef<HTMLElement>>('layer');
   private readonly indent = computed(() => (/^\t/m.test(this.value()) ? '\t' : '  '));
   protected readonly lineNumbers = computed(() =>
     Array.from({ length: this.value().split('\n').length }, (_, index) => index + 1),
   );
+  /**
+   * `null` em arquivos grandes demais: aí o texto do textarea volta a aparecer normalmente.
+   * O espaço no fim faz a última linha vazia ter altura, como no textarea.
+   */
+  protected readonly highlighted = computed(() => {
+    this.highlighter.ready();
+    const value = this.value();
+    if (value.length > MAX_HIGHLIGHT_CHARS) return null;
+    return this.highlighter.html(value, this.path()) + '\n ';
+  });
 
-  protected syncGutter(event: Event): void {
-    this.gutter().nativeElement.scrollTop = (event.target as HTMLTextAreaElement).scrollTop;
+  protected syncScroll(event: Event): void {
+    const textarea = event.target as HTMLTextAreaElement;
+    this.gutter().nativeElement.scrollTop = textarea.scrollTop;
+    const layer = this.layer()?.nativeElement;
+    if (layer) {
+      layer.scrollTop = textarea.scrollTop;
+      layer.scrollLeft = textarea.scrollLeft;
+    }
   }
 
   protected onKeydown(event: KeyboardEvent): void {

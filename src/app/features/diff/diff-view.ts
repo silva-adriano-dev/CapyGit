@@ -1,5 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { RepositoryStore } from '../../core/state/repository.store';
+import { SyntaxHighlighter } from '../../shared/highlight/syntax-highlighter';
+import { escapeHtml } from '../../shared/highlight/split-lines';
 
 const MAX_RENDERED_LINES = 4_000;
 
@@ -18,12 +20,12 @@ const MAX_RENDERED_LINES = 4_000;
         <div class="diff__body mono">
           @for (hunk of visibleHunks(); track $index) {
             <div class="diff__hunk">{{ hunk.header }}</div>
-            @for (line of hunk.lines; track $index) {
+            @for (line of hunk.lines; track $index; let index = $index) {
               <div class="diff__line" [class]="'diff__line diff__line--' + line.kind">
                 <span class="diff__number">{{ line.oldNumber }}</span>
                 <span class="diff__number">{{ line.newNumber }}</span>
                 <span class="diff__sign">{{ sign[line.kind] }}</span>
-                <span class="diff__text">{{ line.text }}</span>
+                <span class="diff__text" [innerHTML]="hunk.html[index]"></span>
               </div>
             }
           }
@@ -41,6 +43,7 @@ const MAX_RENDERED_LINES = 4_000;
 })
 export class DiffView {
   private readonly store = inject(RepositoryStore);
+  private readonly highlighter = inject(SyntaxHighlighter);
 
   protected readonly maxLines = MAX_RENDERED_LINES;
   protected readonly sign = { context: ' ', added: '+', removed: '−', note: '' };
@@ -59,6 +62,19 @@ export class DiffView {
     }
     return { visible, truncated: budget < 0 || visible.length < hunks.length };
   });
-  protected readonly visibleHunks = computed(() => this.limited().visible);
+  /** Cada trecho é colorido de uma vez, para comentários e strings de várias linhas saírem certos. */
+  protected readonly visibleHunks = computed(() => {
+    this.highlighter.ready();
+    const path = this.store.diffRequest()?.file.path ?? '';
+    return this.limited().visible.map((hunk) => {
+      const html = this.highlighter.lines(hunk.lines.map((line) => line.text).join('\n'), path);
+      return {
+        ...hunk,
+        html: hunk.lines.map((line, index) =>
+          line.kind === 'note' ? escapeHtml(line.text) : (html[index] ?? ''),
+        ),
+      };
+    });
+  });
   protected readonly truncated = computed(() => this.limited().truncated);
 }

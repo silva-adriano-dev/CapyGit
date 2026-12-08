@@ -13,6 +13,7 @@ import type { DiffTarget, FileContent } from '../../../../shared/types';
 import { GitActions } from '../../core/state/git-actions';
 import { DiffRequest, RepositoryStore } from '../../core/state/repository.store';
 import { DialogService } from '../../shared/dialog/dialog.service';
+import { SyntaxHighlighter } from '../../shared/highlight/syntax-highlighter';
 import { shortSha } from '../../shared/format/format';
 import { Icon } from '../../shared/icon/icon';
 import { IconName } from '../../shared/icon/icons';
@@ -117,7 +118,7 @@ const MAX_RENDERED_LINES = 5_000;
                     [class.viewer__line--changed]="changedLines().has($index + 1)"
                   >
                     <span class="viewer__number">{{ $index + 1 }}</span>
-                    <span class="viewer__text">{{ line }}</span>
+                    <span class="viewer__text" [innerHTML]="line"></span>
                   </div>
                 }
                 @if (fileTruncated()) {
@@ -139,7 +140,7 @@ const MAX_RENDERED_LINES = 5_000;
                 Editando a versão atual do arquivo no disco, não a deste commit.
               </p>
             }
-            <app-file-editor [(value)]="draft" (save)="saveEdits()" />
+            <app-file-editor [(value)]="draft" [path]="request.file.path" (save)="saveEdits()" />
           } @else {
             <p class="viewer__message">{{ contentMessage() }}</p>
           }
@@ -152,6 +153,7 @@ export class FileViewer {
   protected readonly store = inject(RepositoryStore);
   private readonly actions = inject(GitActions);
   private readonly dialogs = inject(DialogService);
+  private readonly highlighter = inject(SyntaxHighlighter);
 
   protected readonly modes = MODES;
   protected readonly maxLines = MAX_RENDERED_LINES;
@@ -205,7 +207,12 @@ export class FileViewer {
     if (lines.at(-1) === '') lines.pop();
     return lines;
   });
-  protected readonly fileLines = computed(() => this.allLines().slice(0, MAX_RENDERED_LINES));
+  /** HTML colorido de cada linha exibida. */
+  protected readonly fileLines = computed(() => {
+    this.highlighter.ready();
+    const shown = this.allLines().slice(0, MAX_RENDERED_LINES).join('\n');
+    return this.highlighter.lines(shown, this.request()?.file.path ?? '');
+  });
   protected readonly fileTruncated = computed(() => this.allLines().length > MAX_RENDERED_LINES);
 
   protected readonly contentMessage = computed(() => {
