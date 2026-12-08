@@ -1,0 +1,29 @@
+:host {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  overflow: hidden;
+}
+
+.shell__workspace {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+
+  > app-sidebar,
+  > app-details-panel {
+    flex: none;
+  }
+}
+
+.shell__center {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr);
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+}
+
+app-bottom-panel {
+  flex: none;
+}

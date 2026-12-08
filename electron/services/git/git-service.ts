@@ -1,0 +1,312 @@
+import { existsSync } from 'node:fs';
+import { basename, join } from 'node:path';
+import type {
+  CheckoutKind,
+  Commit,
+  CommitDetail,
+  CommitMessage,
+  DiffTarget,
+  RepoInfo,
+  RepoRefs,
+  RepoState,
+  ResetMode,
+  StatusResult,
+} from '../../../shared/types';
+import { GitError, runGit } from './git-runner';
+import {
+  BRANCH_FORMAT,
+  FIELD,
+  LOG_FORMAT,
+  parseBranches,
+  parseLog,
+  parseNameStatus,
+  parseRemotes,
+  parseStashes,
+  parseStatus,
+  parseTags,
+  STASH_FORMAT,
+  TAG_FORMAT,
+} from './parsers';
+
+const EMPTY_TREE = '4b825dc642cb6eb9a060e54bf8d69288fbee4904';
+
+/** Devolve a raiz do working tree, ou `null` se a pasta não estiver dentro de um repositório. */
+export async function findRepositoryRoot(path: string): Promise<string | null> {
+  try {
+    return (await runGit(path, ['rev-parse', '--show-toplevel'])).trim() || null;
+  } catch {
+    return null;
+  }
+}
+
+export async function initRepository(path: string): Promise<void> {
+  await runGit(path, ['init']);
+}
+
+export async function cloneRepository(
+  parentDir: string,
+  url: string,
+  onStderr: (chunk: string) => void,
+): Promise<string> {
+  const name = repositoryNameFromUrl(url);
+  await runGit(parentDir, ['clone', '--progress', '--', url, name], { onStderr });
+  return join(parentDir, name);
+}
+
+export function repositoryNameFromUrl(url: string): string {
+  const last =
+    url
+      .replace(/[/\\]+$/, '')
+      .split(/[/:\\]/)
+      .pop() ?? '';
+  return last.replace(/\.git$/, '') || 'repositorio';
+}
+
+export async function readRepoInfo(root: string): Promise<RepoInfo> {
+  const [branch, head, gitDir] = await Promise.all([
+    runGit(root, ['symbolic-ref', '--short', '-q', 'HEAD'], { allowedExitCodes: [0, 1] }),
+    runGit(root, ['rev-parse', '-q', '--verify', 'HEAD'], { allowedExitCodes: [0, 1] }),
+    runGit(root, ['rev-parse', '--absolute-git-dir']),
+  ]);
+  const currentBranch = branch.trim() || null;
+  return {
+    id: root,
+    path: root,
+    name: basename(root),
+    currentBranch,
+    isDetached: currentBranch === null,
+    headSha: head.trim() || null,
+    state: detectState(gitDir.trim()),
+  };
+}
+
+function detectState(gitDir: string): RepoState {
+  const has = (entry: string) => existsSync(join(gitDir, entry));
+  if (has('rebase-merge') || has('rebase-apply')) return 'rebasing';
+  if (has('MERGE_HEAD')) return 'merging';
+  if (has('CHERRY_PICK_HEAD')) return 'cherry-picking';
+  if (has('REVERT_HEAD')) return 'reverting';
+  return 'clean';
+}
+
+export async function readLog(root: string, skip: number, limit: number): Promise<Commit[]> {
+  try {
+    const output = await runGit(root, [
+      'log',
+      '--all',
+      '--exclude=refs/stash',
+      '--date-order',
+      '--decorate=full',
+      `--format=${LOG_FORMAT}`,
+      `--skip=${skip}`,
+      `-n${limit}`,
+    ]);
+    return parseLog(output);
+  } catch (error) {
+    if (error instanceof GitError && /does not have any commits/.test(error.message)) return [];
+    throw error;
+  }
+}
+
+export async function readStatus(root: string): Promise<StatusResult> {
+  return parseStatus(
+    await runGit(root, ['status', '--porcelain=v2', '--branch', '-z', '--untracked-files=all']),
+  );
+}
+
+export async function readRefs(root: string): Promise<RepoRefs> {
+  const [branches, tags, remotes, stashes] = await Promise.all([
+    runGit(root, ['for-each-ref', `--format=${BRANCH_FORMAT}`, 'refs/heads', 'refs/remotes']),
+    runGit(root, ['for-each-ref', '--sort=-creatordate', `--format=${TAG_FORMAT}`, 'refs/tags']),
+    runGit(root, ['remote', '-v']),
+    runGit(root, ['stash', 'list', `--format=${STASH_FORMAT}`]),
+  ]);
+  return {
+    branches: parseBranches(branches),
+    tags: parseTags(tags),
+    remotes: parseRemotes(remotes),
+    stashes: parseStashes(stashes),
+  };
+}
+
+export async function readCommitDetail(root: string, sha: string): Promise<CommitDetail> {
+  const format = ['%H', '%P', '%an', '%ae', '%at', '%s', '%D', '%cn', '%ce', '%ct', '%b'].join(
+    '%x1f',
+  );
+  const header = await runGit(root, ['show', '-s', '--decorate=full', `--format=${format}`, sha]);
+  const fields = header.split(FIELD);
+  const [commit] = parseLog(fields.slice(0, 7).join(FIELD));
+  const base = commit.parents[0] ?? EMPTY_TREE;
+  const files = await runGit(root, ['diff', '--name-status', '-M', '-z', base, sha]);
+  return {
+    ...commit,
+    committerName: fields[7],
+    committerEmail: fields[8],
+    commitDate: Number(fields[9]),
+    body: (fields[10] ?? '').trim(),
+    files: parseNameStatus(files),
+  };
+}
+
+export async function readDiff(
+  root: string,
+  target: DiffTarget,
+  path: string,
+  oldPath?: string,
+): Promise<string> {
+  const paths = oldPath ? [oldPath, path] : [path];
+  if (target.kind === 'commit') {
+    const parents = (await runGit(root, ['rev-list', '--parents', '-n1', target.sha]))
+      .trim()
+      .split(' ');
+    const base = parents[1] ?? EMPTY_TREE;
+    return runGit(root, ['diff', '--no-color', '-M', base, target.sha, '--', ...paths]);
+  }
+  if (target.untracked) {
+    return runGit(root, ['diff', '--no-color', '--no-index', '--', nullDevice(), path], {
+      allowedExitCodes: [0, 1],
+    });
+  }
+  const staged = target.staged ? ['--cached'] : [];
+  return runGit(root, ['diff', '--no-color', '-M', ...staged, '--', ...paths]);
+}
+
+function nullDevice(): string {
+  return process.platform === 'win32' ? 'NUL' : '/dev/null';
+}
+
+export async function readLastCommitMessage(root: string): Promise<CommitMessage> {
+  const output = await runGit(root, ['log', '-1', '--format=%s%x1f%b']);
+  const [summary, description] = output.split(FIELD);
+  return { summary: summary.trim(), description: (description ?? '').trim() };
+}
+
+export async function stage(root: string, paths: readonly string[]): Promise<void> {
+  await runGit(root, ['add', '-A', '--', ...paths]);
+}
+
+export async function unstage(root: string, paths: readonly string[]): Promise<void> {
+  const hasHead = (
+    await runGit(root, ['rev-parse', '-q', '--verify', 'HEAD'], { allowedExitCodes: [0, 1] })
+  ).trim();
+  if (hasHead) await runGit(root, ['restore', '--staged', '--', ...paths]);
+  else await runGit(root, ['rm', '--cached', '-r', '-q', '--', ...paths]);
+}
+
+export async function discard(
+  root: string,
+  tracked: readonly string[],
+  untracked: readonly string[],
+): Promise<void> {
+  if (tracked.length) await runGit(root, ['restore', '--worktree', '--', ...tracked]);
+  if (untracked.length) await runGit(root, ['clean', '-f', '-q', '--', ...untracked]);
+}
+
+export async function commit(root: string, message: CommitMessage, amend: boolean): Promise<void> {
+  const description = message.description.trim() ? ['-m', message.description] : [];
+  await runGit(root, [
+    'commit',
+    ...(amend ? ['--amend'] : []),
+    '-m',
+    message.summary,
+    ...description,
+  ]);
+}
+
+export async function checkout(root: string, ref: string, kind: CheckoutKind): Promise<void> {
+  if (kind === 'commit') {
+    await runGit(root, ['switch', '--detach', ref]);
+    return;
+  }
+  if (kind === 'remote') {
+    const localName = ref.split('/').slice(1).join('/');
+    const exists = await runGit(root, ['rev-parse', '-q', '--verify', `refs/heads/${localName}`], {
+      allowedExitCodes: [0, 1],
+    });
+    await runGit(root, exists.trim() ? ['switch', localName] : ['switch', '--track', ref]);
+    return;
+  }
+  await runGit(root, ['switch', ref]);
+}
+
+export async function createBranch(
+  root: string,
+  name: string,
+  startPoint: string | undefined,
+  checkoutAfter: boolean,
+): Promise<void> {
+  await runGit(root, ['check-ref-format', '--branch', name]);
+  const start = startPoint ? [startPoint] : [];
+  await runGit(root, checkoutAfter ? ['switch', '-c', name, ...start] : ['branch', name, ...start]);
+}
+
+export async function deleteBranch(root: string, name: string, force: boolean): Promise<void> {
+  await runGit(root, ['branch', force ? '-D' : '-d', '--', name]);
+}
+
+export async function createTag(root: string, name: string, sha: string): Promise<void> {
+  await runGit(root, ['check-ref-format', `refs/tags/${name}`]);
+  await runGit(root, ['tag', name, sha]);
+}
+
+export async function deleteTag(root: string, name: string): Promise<void> {
+  await runGit(root, ['tag', '-d', name]);
+}
+
+export async function cherryPick(root: string, sha: string): Promise<void> {
+  await runGit(root, ['cherry-pick', sha]);
+}
+
+export async function revert(root: string, sha: string): Promise<void> {
+  await runGit(root, ['revert', '--no-edit', sha]);
+}
+
+export async function reset(root: string, sha: string, mode: ResetMode): Promise<void> {
+  await runGit(root, ['reset', `--${mode}`, sha]);
+}
+
+export async function stashPush(
+  root: string,
+  message: string | undefined,
+  includeUntracked: boolean,
+): Promise<void> {
+  const untracked = includeUntracked ? ['--include-untracked'] : [];
+  const text = message?.trim() ? ['-m', message.trim()] : [];
+  await runGit(root, ['stash', 'push', ...untracked, ...text]);
+}
+
+export async function stashCommand(
+  root: string,
+  action: 'pop' | 'apply' | 'drop',
+  index: number,
+): Promise<void> {
+  await runGit(root, ['stash', action, `stash@{${index}}`]);
+}
+
+export async function fetchAll(root: string, onStderr: (chunk: string) => void): Promise<void> {
+  await runGit(root, ['fetch', '--all', '--prune', '--progress'], { onStderr });
+}
+
+export async function pull(root: string, onStderr: (chunk: string) => void): Promise<void> {
+  await runGit(root, ['pull', '--no-edit', '--progress'], { onStderr });
+}
+
+/** Na primeira vez, cria o upstream no remoto padrão (N3). */
+export async function push(root: string, onStderr: (chunk: string) => void): Promise<void> {
+  const upstream = await runGit(
+    root,
+    ['rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{u}'],
+    {
+      allowedExitCodes: [0, 128],
+    },
+  );
+  if (upstream.trim()) {
+    await runGit(root, ['push', '--progress'], { onStderr });
+    return;
+  }
+  const remotes = (await runGit(root, ['remote'])).split('\n').filter(Boolean);
+  if (remotes.length === 0)
+    throw new GitError('Este repositório não tem nenhum remote configurado.', 1, ['push']);
+  const remote = remotes.includes('origin') ? 'origin' : remotes[0];
+  await runGit(root, ['push', '--progress', '-u', remote, 'HEAD'], { onStderr });
+}

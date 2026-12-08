@@ -1,0 +1,290 @@
+import { ChangeDetectionStrategy, Component, computed, inject, viewChild } from '@angular/core';
+import {
+  CdkFixedSizeVirtualScroll,
+  CdkVirtualForOf,
+  CdkVirtualScrollViewport,
+} from '@angular/cdk/scrolling';
+import { CdkContextMenuTrigger, CdkMenu, CdkMenuItem } from '@angular/cdk/menu';
+import type { GraphRow } from '../../../../shared/git/graph';
+import type { Commit } from '../../../../shared/types';
+import { GitActions } from '../../core/state/git-actions';
+import { RepositoryStore } from '../../core/state/repository.store';
+import {
+  absoluteDate,
+  avatarColor,
+  initials,
+  relativeDate,
+  shortSha,
+} from '../../shared/format/format';
+import { Icon } from '../../shared/icon/icon';
+import { GraphCell } from './graph-cell';
+import { graphWidth, ROW_HEIGHT } from './graph-geometry';
+import { RefChips } from './ref-chips';
+
+type GraphItem =
+  | { readonly kind: 'wip'; readonly key: string }
+  | {
+      readonly kind: 'commit';
+      readonly key: string;
+      readonly commit: Commit;
+      readonly row: GraphRow;
+    };
+
+const MIN_GRAPH_WIDTH = 56;
+const MAX_GRAPH_WIDTH = 280;
+const LOAD_MORE_THRESHOLD = 80;
+
+/** Gráfico de commits com rolagem virtual (G1, G2, G4, G5, G6, G8). */
+@Component({
+  selector: 'app-commit-graph',
+  imports: [
+    CdkContextMenuTrigger,
+    CdkFixedSizeVirtualScroll,
+    CdkMenu,
+    CdkMenuItem,
+    CdkVirtualForOf,
+    CdkVirtualScrollViewport,
+    GraphCell,
+    Icon,
+    RefChips,
+  ],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  styleUrl: './commit-graph.scss',
+  host: { '[style.--graph-width.px]': 'graphColumnWidth()' },
+  template: `
+    <div class="graph-columns graph__header" role="row">
+      <span class="eyebrow" role="columnheader">Branch / tag</span>
+      <span class="eyebrow" role="columnheader">Gráfico</span>
+      <span class="eyebrow" role="columnheader">Mensagem do commit</span>
+      <span class="eyebrow" role="columnheader">Autor</span>
+      <span class="eyebrow" role="columnheader">Data</span>
+    </div>
+
+    <cdk-virtual-scroll-viewport
+      class="graph__viewport"
+      [itemSize]="rowHeight"
+      [minBufferPx]="600"
+      [maxBufferPx]="1200"
+      tabindex="0"
+      role="grid"
+      aria-label="Histórico de commits"
+      (scrolledIndexChange)="onScrolled($event)"
+      (keydown)="onKeydown($event)"
+    >
+      <div
+        *cdkVirtualFor="let item of items(); trackBy: trackItem"
+        class="graph-columns graph__row"
+        role="row"
+        [class.graph__row--selected]="isSelected(item)"
+        [class.graph__row--wip]="item.kind === 'wip'"
+        [attr.aria-selected]="isSelected(item)"
+        tabindex="-1"
+        (click)="select(item)"
+        (keydown.enter)="select(item)"
+        [cdkContextMenuTriggerFor]="item.kind === 'commit' ? commitMenu : null"
+        [cdkContextMenuTriggerData]="item.kind === 'commit' ? { $implicit: item.commit } : {}"
+      >
+        @if (item.kind === 'commit') {
+          <app-ref-chips class="graph__refs" [refs]="item.commit.refs" [sha]="item.commit.sha" />
+          <app-graph-cell [row]="item.row" [width]="graphColumnWidth()" />
+          <span class="graph__message" [title]="item.commit.subject">{{
+            item.commit.subject
+          }}</span>
+          <span
+            class="graph__author"
+            [title]="item.commit.authorName + ' <' + item.commit.authorEmail + '>'"
+          >
+            <span class="avatar" [style.background]="avatarColor(item.commit.authorEmail)">
+              {{ initials(item.commit.authorName) }}
+            </span>
+            <span class="graph__ellipsis">{{ item.commit.authorName }}</span>
+          </span>
+          <span class="graph__date" [title]="absoluteDate(item.commit.authorDate)">
+            {{ relativeDate(item.commit.authorDate) }}
+          </span>
+        } @else {
+          <span class="graph__refs"></span>
+          <app-graph-cell
+            [width]="graphColumnWidth()"
+            [wipColumn]="wipColumn()"
+            [wipLinksDown]="headIsFirst()"
+          />
+          <span class="graph__message graph__message--wip">
+            <app-icon name="file" [size]="13" />
+            WIP · {{ store.changeCount() }}
+            {{ store.changeCount() === 1 ? 'alteração' : 'alterações' }}
+          </span>
+          <span></span>
+          <span></span>
+        }
+      </div>
+    </cdk-virtual-scroll-viewport>
+
+    @if (!items().length && !store.loading()) {
+      <div class="empty-state graph__empty">
+        <app-icon name="commit" [size]="26" />
+        <p>Nenhum commit ainda. Prepare arquivos e faça o primeiro commit no painel à direita.</p>
+      </div>
+    }
+
+    <ng-template #commitMenu let-commit>
+      <div class="menu" cdkMenu>
+        <button
+          class="menu__item"
+          cdkMenuItem
+          (cdkMenuItemTriggered)="actions.checkoutCommit(commit.sha)"
+        >
+          <app-icon name="commit" [size]="14" /> Checkout deste commit
+        </button>
+        <button
+          class="menu__item"
+          cdkMenuItem
+          (cdkMenuItemTriggered)="actions.createBranch(commit.sha)"
+        >
+          <app-icon name="branch-plus" [size]="14" /> Criar branch aqui
+        </button>
+        <button
+          class="menu__item"
+          cdkMenuItem
+          (cdkMenuItemTriggered)="actions.createTag(commit.sha)"
+        >
+          <app-icon name="tag" [size]="14" /> Criar tag aqui
+        </button>
+        <div class="menu__separator"></div>
+        <button
+          class="menu__item"
+          cdkMenuItem
+          (cdkMenuItemTriggered)="actions.cherryPick(commit.sha)"
+        >
+          <app-icon name="merge" [size]="14" /> Cherry-pick
+        </button>
+        <button class="menu__item" cdkMenuItem (cdkMenuItemTriggered)="actions.revert(commit.sha)">
+          <app-icon name="undo" [size]="14" /> Reverter commit
+        </button>
+        <div class="menu__separator"></div>
+        <span class="eyebrow menu__label">Reset da branch atual para cá</span>
+        <button
+          class="menu__item"
+          cdkMenuItem
+          (cdkMenuItemTriggered)="actions.reset(commit.sha, 'soft')"
+        >
+          Soft — mantém staged
+        </button>
+        <button
+          class="menu__item"
+          cdkMenuItem
+          (cdkMenuItemTriggered)="actions.reset(commit.sha, 'mixed')"
+        >
+          Mixed — mantém no working tree
+        </button>
+        <button
+          class="menu__item menu__item--danger"
+          cdkMenuItem
+          (cdkMenuItemTriggered)="actions.reset(commit.sha, 'hard')"
+        >
+          Hard — descarta alterações
+        </button>
+        <div class="menu__separator"></div>
+        <button
+          class="menu__item"
+          cdkMenuItem
+          (cdkMenuItemTriggered)="actions.copy(commit.sha, 'Hash')"
+        >
+          <app-icon name="copy" [size]="14" /> Copiar hash ({{ shortSha(commit.sha) }})
+        </button>
+        <button
+          class="menu__item"
+          cdkMenuItem
+          (cdkMenuItemTriggered)="actions.copy(commit.subject, 'Mensagem')"
+        >
+          <app-icon name="copy" [size]="14" /> Copiar mensagem
+        </button>
+      </div>
+    </ng-template>
+  `,
+})
+export class CommitGraph {
+  protected readonly store = inject(RepositoryStore);
+  protected readonly actions = inject(GitActions);
+  private readonly viewport = viewChild.required(CdkVirtualScrollViewport);
+
+  protected readonly rowHeight = ROW_HEIGHT;
+  protected readonly relativeDate = relativeDate;
+  protected readonly absoluteDate = absoluteDate;
+  protected readonly initials = initials;
+  protected readonly avatarColor = avatarColor;
+  protected readonly shortSha = shortSha;
+
+  private readonly headIndex = computed(() => {
+    const head = this.store.repo()?.headSha;
+    return head ? this.store.commits().findIndex((commit) => commit.sha === head) : -1;
+  });
+  protected readonly headIsFirst = computed(() => this.headIndex() === 0);
+  protected readonly wipColumn = computed(() => {
+    const index = this.headIndex();
+    return index >= 0 ? this.store.graph()[index].column : 0;
+  });
+
+  protected readonly items = computed<GraphItem[]>(() => {
+    const rows = this.store.graph();
+    const commits = this.store.commits().map((commit, index): GraphItem => ({
+      kind: 'commit',
+      key: commit.sha,
+      commit,
+      row: rows[index],
+    }));
+    return this.store.changeCount() > 0 ? [{ kind: 'wip', key: 'wip' }, ...commits] : commits;
+  });
+
+  protected readonly graphColumnWidth = computed(() => {
+    const lanes = this.store.graph().reduce((max, row) => Math.max(max, row.width), 1);
+    return Math.min(MAX_GRAPH_WIDTH, Math.max(MIN_GRAPH_WIDTH, graphWidth(lanes)));
+  });
+
+  protected trackItem(_index: number, item: GraphItem): string {
+    return item.key;
+  }
+
+  protected isSelected(item: GraphItem): boolean {
+    const selection = this.store.selection();
+    if (!selection) return false;
+    return item.kind === 'wip'
+      ? selection.kind === 'wip'
+      : selection.kind === 'commit' && selection.sha === item.key;
+  }
+
+  protected select(item: GraphItem): void {
+    void this.store.select(
+      item.kind === 'wip' ? { kind: 'wip' } : { kind: 'commit', sha: item.key },
+    );
+  }
+
+  protected onScrolled(index: number): void {
+    if (index > this.items().length - LOAD_MORE_THRESHOLD) void this.store.loadMoreCommits();
+  }
+
+  /** Setas para cima/baixo mudam o commit selecionado, como numa lista nativa. */
+  protected onKeydown(event: KeyboardEvent): void {
+    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+    event.preventDefault();
+    const items = this.items();
+    const current = items.findIndex((item) => this.isSelected(item));
+    const next = Math.min(
+      items.length - 1,
+      Math.max(0, current + (event.key === 'ArrowDown' ? 1 : -1)),
+    );
+    if (next === current || !items[next]) return;
+    this.select(items[next]);
+    this.scrollIntoView(next);
+  }
+
+  private scrollIntoView(index: number): void {
+    const viewport = this.viewport();
+    const { start, end } = viewport.getRenderedRange();
+    const visibleRows = Math.floor(viewport.getViewportSize() / ROW_HEIGHT);
+    const top = Math.round(viewport.measureScrollOffset() / ROW_HEIGHT);
+    if (index < top) viewport.scrollToIndex(index);
+    else if (index >= top + visibleRows) viewport.scrollToIndex(index - visibleRows + 1);
+    else if (index < start || index >= end) viewport.scrollToIndex(index);
+  }
+}

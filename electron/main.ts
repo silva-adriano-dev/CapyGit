@@ -1,0 +1,84 @@
+import { app, BrowserWindow, shell } from 'electron';
+import { join } from 'node:path';
+import { registerAppIpc } from './ipc/app.ipc';
+import { emit } from './ipc/emit';
+import { registerGitIpc } from './ipc/git.ipc';
+import { registerRepoIpc } from './ipc/repo.ipc';
+import { onGitCommand } from './services/git/git-runner';
+import { RepoQueue } from './services/git/repo-queue';
+import { RecentRepos } from './services/repo/recent-repos';
+import { RepoRegistry } from './services/repo/repo-registry';
+import { APP_ORIGIN, registerAppScheme, serveAngularBuild } from './utils/app-protocol';
+import { isTrustedSender, trustDevServer } from './utils/trusted-sender';
+
+const DEV_SERVER_FLAG = '--dev-server=';
+const RENDERER_DIR = join(__dirname, '..', '..', 'dist', 'capygit', 'browser');
+const WINDOW_ICON = 'icon-512.png';
+const PRELOAD_PATH = join(__dirname, 'preload.js');
+const PROJECT_ROOT = join(__dirname, '..', '..');
+
+const devServerUrl = process.argv
+  .find((argument) => argument.startsWith(DEV_SERVER_FLAG))
+  ?.slice(DEV_SERVER_FLAG.length);
+
+registerAppScheme();
+
+function createMainWindow(): BrowserWindow {
+  const window = new BrowserWindow({
+    width: 1400,
+    height: 900,
+    minWidth: 960,
+    minHeight: 600,
+    title: 'CapyGit',
+    show: false,
+    backgroundColor: '#14171c',
+    // No Windows e no macOS o ícone vem do executável; no Linux a janela precisa recebê-lo.
+    icon: join(devServerUrl ? join(PROJECT_ROOT, 'public') : RENDERER_DIR, WINDOW_ICON),
+    webPreferences: {
+      preload: PRELOAD_PATH,
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+      webSecurity: true,
+    },
+  });
+
+  window.once('ready-to-show', () => window.show());
+  blockUntrustedNavigation(window);
+  void window.loadURL(devServerUrl ?? `${APP_ORIGIN}/`);
+  return window;
+}
+
+/** Links externos abrem no navegador do sistema; o app nunca navega para fora da própria origem. */
+function blockUntrustedNavigation(window: BrowserWindow): void {
+  window.webContents.setWindowOpenHandler(({ url }) => {
+    if (url.startsWith('https://')) void shell.openExternal(url);
+    return { action: 'deny' };
+  });
+  window.webContents.on('will-navigate', (event, url) => {
+    if (!isTrustedSender(url)) event.preventDefault();
+  });
+}
+
+void app.whenReady().then(() => {
+  if (devServerUrl) trustDevServer(devServerUrl);
+  else serveAngularBuild(RENDERER_DIR);
+
+  const registry = new RepoRegistry((repoId) => emit('repo:changed', { repoId }));
+  const recent = new RecentRepos(join(app.getPath('userData'), 'recent-repos.json'));
+  onGitCommand((entry) => emit('git:command', entry));
+  app.on('before-quit', () => void registry.closeAll());
+
+  registerAppIpc();
+  registerRepoIpc({ registry, recent });
+  registerGitIpc({ registry, queue: new RepoQueue() });
+  createMainWindow();
+
+  app.on('activate', () => {
+    if (BrowserWindow.getAllWindows().length === 0) createMainWindow();
+  });
+});
+
+app.on('window-all-closed', () => {
+  if (process.platform !== 'darwin') app.quit();
+});

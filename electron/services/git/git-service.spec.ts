@@ -1,0 +1,165 @@
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { runGit } from './git-runner';
+import * as git from './git-service';
+
+let root: string;
+
+async function sh(...args: string[]): Promise<string> {
+  return runGit(root, args);
+}
+
+async function commitFile(name: string, content: string, message: string): Promise<void> {
+  writeFileSync(join(root, name), content);
+  await sh('add', name);
+  await sh('commit', '-q', '-m', message);
+}
+
+beforeEach(async () => {
+  root = mkdtempSync(join(tmpdir(), 'capygit-'));
+  await sh('init', '-q', '-b', 'main');
+  await sh('config', 'user.name', 'Teste');
+  await sh('config', 'user.email', 'teste@capygit.dev');
+  await sh('config', 'commit.gpgsign', 'false');
+});
+
+afterEach(() => rmSync(root, { recursive: true, force: true }));
+
+describe('git-service com repositório real', () => {
+  it('repositório vazio: info sem HEAD e log vazio', async () => {
+    const info = await git.readRepoInfo(root);
+
+    expect(info).toMatchObject({ currentBranch: 'main', headSha: null, state: 'clean' });
+    expect(await git.readLog(root, 0, 50)).toEqual([]);
+  });
+
+  it('lê histórico com merge, refs e detalhes do commit', async () => {
+    await commitFile('a.txt', 'um\n', 'inicial');
+    await git.createBranch(root, 'feature/x', undefined, true);
+    await commitFile('b.txt', 'b\n', 'feature');
+    await git.checkout(root, 'main', 'local');
+    await commitFile('a.txt', 'um\ndois\n', 'main avança');
+    await sh('merge', '--no-ff', '-q', '-m', 'merge feature', 'feature/x');
+    await git.createTag(root, 'v1', (await sh('rev-parse', 'HEAD')).trim());
+
+    const log = await git.readLog(root, 0, 50);
+
+    expect(log.map((c) => c.subject)).toEqual([
+      'merge feature',
+      'main avança',
+      'feature',
+      'inicial',
+    ]);
+    expect(log[0].parents).toHaveLength(2);
+    expect(log[0].refs).toEqual(
+      expect.arrayContaining([
+        { name: 'main', type: 'local', isHead: true },
+        { name: 'v1', type: 'tag' },
+      ]),
+    );
+
+    const detail = await git.readCommitDetail(root, log[1].sha);
+    expect(detail.files).toEqual([{ path: 'a.txt', status: 'modified' }]);
+    const diff = await git.readDiff(root, { kind: 'commit', sha: log[1].sha }, 'a.txt');
+    expect(diff).toContain('+dois');
+
+    const root0 = await git.readCommitDetail(root, log[3].sha);
+    expect(root0.files).toEqual([{ path: 'a.txt', status: 'added' }]);
+
+    const refs = await git.readRefs(root);
+    expect(refs.branches.map((b) => b.name).sort()).toEqual(['feature/x', 'main']);
+    expect(refs.tags).toEqual([{ name: 'v1', sha: log[0].sha }]);
+  });
+
+  it('stage, unstage, commit, amend e discard', async () => {
+    await commitFile('a.txt', 'um\n', 'inicial');
+    writeFileSync(join(root, 'a.txt'), 'alterado\n');
+    writeFileSync(join(root, 'novo.txt'), 'novo\n');
+
+    let status = await git.readStatus(root);
+    expect(status.unstaged.map((f) => [f.path, f.status])).toEqual([
+      ['a.txt', 'modified'],
+      ['novo.txt', 'untracked'],
+    ]);
+    expect(
+      await git.readDiff(root, { kind: 'working', staged: false, untracked: true }, 'novo.txt'),
+    ).toContain('+novo');
+
+    await git.stage(root, ['novo.txt']);
+    status = await git.readStatus(root);
+    expect(status.staged).toEqual([{ path: 'novo.txt', status: 'added' }]);
+
+    await git.unstage(root, ['novo.txt']);
+    expect((await git.readStatus(root)).staged).toEqual([]);
+
+    await git.stage(root, ['novo.txt']);
+    await git.commit(root, { summary: 'adiciona novo', description: 'detalhes' }, false);
+    expect(await git.readLastCommitMessage(root)).toEqual({
+      summary: 'adiciona novo',
+      description: 'detalhes',
+    });
+
+    await git.commit(root, { summary: 'adiciona novo (corrigido)', description: '' }, true);
+    const log = await git.readLog(root, 0, 10);
+    expect(log.map((c) => c.subject)).toEqual(['adiciona novo (corrigido)', 'inicial']);
+
+    await git.discard(root, ['a.txt'], []);
+    expect(readFileSync(join(root, 'a.txt'), 'utf8')).toBe('um\n');
+  });
+
+  it('unstage funciona antes do primeiro commit', async () => {
+    writeFileSync(join(root, 'a.txt'), 'x');
+    await git.stage(root, ['a.txt']);
+    await git.unstage(root, ['a.txt']);
+
+    expect((await git.readStatus(root)).unstaged).toEqual([{ path: 'a.txt', status: 'untracked' }]);
+  });
+
+  it('stash push, lista e pop', async () => {
+    await commitFile('a.txt', 'um\n', 'inicial');
+    writeFileSync(join(root, 'a.txt'), 'mudou\n');
+
+    await git.stashPush(root, 'meu stash', true);
+    expect((await git.readRefs(root)).stashes).toEqual([
+      expect.objectContaining({ index: 0, message: 'On main: meu stash' }),
+    ]);
+    expect((await git.readStatus(root)).unstaged).toEqual([]);
+
+    await git.stashCommand(root, 'pop', 0);
+    expect((await git.readStatus(root)).unstaged).toHaveLength(1);
+  });
+
+  it('reset hard, revert e cherry-pick', async () => {
+    await commitFile('a.txt', '1\n', 'c1');
+    await commitFile('a.txt', '2\n', 'c2');
+    const [c2, c1] = await git.readLog(root, 0, 10);
+
+    await git.revert(root, c2.sha);
+    expect(readFileSync(join(root, 'a.txt'), 'utf8')).toBe('1\n');
+
+    await git.reset(root, c1.sha, 'hard');
+    expect((await git.readLog(root, 0, 10)).map((c) => c.subject)).toEqual(['c1']);
+
+    await git.cherryPick(root, c2.sha);
+    expect(readFileSync(join(root, 'a.txt'), 'utf8')).toBe('2\n');
+  });
+
+  it('nomes de branch inválidos são recusados pelo próprio Git', async () => {
+    await commitFile('a.txt', '1\n', 'c1');
+
+    await expect(git.createBranch(root, 'nome com espaço', undefined, false)).rejects.toThrow();
+  });
+
+  it('push sem remote explica o problema', async () => {
+    await commitFile('a.txt', '1\n', 'c1');
+
+    await expect(git.push(root, () => undefined)).rejects.toThrow('nenhum remote');
+  });
+
+  it('deriva o nome da pasta a partir da URL do clone', () => {
+    expect(git.repositoryNameFromUrl('https://github.com/dono/projeto.git')).toBe('projeto');
+    expect(git.repositoryNameFromUrl('git@gitlab.com:grupo/sub/app.git')).toBe('app');
+  });
+});

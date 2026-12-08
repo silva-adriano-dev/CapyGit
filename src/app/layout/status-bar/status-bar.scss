@@ -1,0 +1,73 @@
+:host {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  height: 24px;
+  padding: 0 12px;
+  color: var(--capy-text-muted);
+  font-size: 11px;
+  background: var(--capy-bg);
+  border-top: 1px solid var(--capy-border);
+}
+
+.status-bar__item {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  white-space: nowrap;
+}
+
+.status-bar__path {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--capy-text-faint);
+  text-overflow: ellipsis;
+}
+
+.status-bar__dot {
+  width: 7px;
+  height: 7px;
+  background: var(--capy-success);
+  border-radius: 50%;
+}
+
+.status-bar__dot--warning {
+  background: var(--capy-danger);
+}
+
+.status-bar__spacer {
+  flex: 1;
+}
+
+.status-bar__activity {
+  color: var(--capy-text);
+}
+
+.status-bar__spinner {
+  width: 10px;
+  height: 10px;
+  border: 2px solid var(--capy-border-strong);
+  border-top-color: var(--capy-accent);
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+
+.status-bar__bar {
+  width: 80px;
+  height: 4px;
+  overflow: hidden;
+  background: var(--capy-border);
+  border-radius: 2px;
+
+  span {
+    display: block;
+    height: 100%;
+    background: var(--capy-accent);
+  }
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}

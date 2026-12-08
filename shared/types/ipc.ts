@@ -1,0 +1,148 @@
+import type { AppInfo } from './app-info';
+import type {
+  CheckoutKind,
+  CommandLogEntry,
+  Commit,
+  CommitDetail,
+  CommitMessage,
+  DiffTarget,
+  OpenRepoResult,
+  OperationProgress,
+  RecentRepo,
+  RepoInfo,
+  RepoRefs,
+  ResetMode,
+  StatusResult,
+} from './git';
+
+interface RepoRequest {
+  readonly repoId: string;
+}
+
+/**
+ * Contrato de todos os canais request/response entre renderer e main.
+ * Cada novo canal entra aqui e em IPC_CHANNELS; preload e handlers são tipados a partir deste mapa.
+ */
+export interface IpcContract {
+  'app:info': { request: void; response: AppInfo };
+
+  'repo:open': { request: void; response: OpenRepoResult };
+  'repo:openPath': { request: { path: string }; response: OpenRepoResult };
+  'repo:init': { request: { path?: string }; response: OpenRepoResult };
+  'repo:clone': { request: { url: string }; response: OpenRepoResult };
+  'repo:recent': { request: void; response: RecentRepo[] };
+  'repo:forgetRecent': { request: { path: string }; response: RecentRepo[] };
+  'repo:info': { request: RepoRequest; response: RepoInfo };
+  'repo:close': { request: RepoRequest; response: void };
+  'repo:reveal': { request: RepoRequest; response: void };
+
+  'git:log': { request: RepoRequest & { skip: number; limit: number }; response: Commit[] };
+  'git:status': { request: RepoRequest; response: StatusResult };
+  'git:refs': { request: RepoRequest; response: RepoRefs };
+  'git:commitDetail': { request: RepoRequest & { sha: string }; response: CommitDetail };
+  'git:diff': {
+    request: RepoRequest & { target: DiffTarget; path: string; oldPath?: string };
+    response: string;
+  };
+  'git:lastCommitMessage': { request: RepoRequest; response: CommitMessage };
+
+  'git:stage': { request: RepoRequest & { paths: string[] }; response: void };
+  'git:unstage': { request: RepoRequest & { paths: string[] }; response: void };
+  'git:discard': {
+    request: RepoRequest & { tracked: string[]; untracked: string[] };
+    response: void;
+  };
+  'git:commit': {
+    request: RepoRequest & CommitMessage & { amend: boolean };
+    response: void;
+  };
+  'git:checkout': { request: RepoRequest & { ref: string; kind: CheckoutKind }; response: void };
+  'git:branchCreate': {
+    request: RepoRequest & { name: string; startPoint?: string; checkout: boolean };
+    response: void;
+  };
+  'git:branchDelete': { request: RepoRequest & { name: string; force: boolean }; response: void };
+  'git:tagCreate': { request: RepoRequest & { name: string; sha: string }; response: void };
+  'git:tagDelete': { request: RepoRequest & { name: string }; response: void };
+  'git:cherryPick': { request: RepoRequest & { sha: string }; response: void };
+  'git:revert': { request: RepoRequest & { sha: string }; response: void };
+  'git:reset': { request: RepoRequest & { sha: string; mode: ResetMode }; response: void };
+  'git:stashPush': {
+    request: RepoRequest & { message?: string; includeUntracked: boolean };
+    response: void;
+  };
+  'git:stashPop': { request: RepoRequest & { index: number }; response: void };
+  'git:stashApply': { request: RepoRequest & { index: number }; response: void };
+  'git:stashDrop': { request: RepoRequest & { index: number }; response: void };
+  'git:fetch': { request: RepoRequest; response: void };
+  'git:pull': { request: RepoRequest; response: void };
+  'git:push': { request: RepoRequest; response: void };
+}
+
+/** Eventos main → renderer. */
+export interface IpcEvents {
+  'repo:changed': { repoId: string };
+  'git:command': CommandLogEntry;
+  'op:progress': OperationProgress;
+}
+
+export type IpcChannel = keyof IpcContract;
+export type IpcRequest<C extends IpcChannel> = IpcContract[C]['request'];
+export type IpcResponse<C extends IpcChannel> = IpcContract[C]['response'];
+export type IpcEvent = keyof IpcEvents;
+
+export type InvokeArgs<C extends IpcChannel> = IpcRequest<C> extends void ? [] : [IpcRequest<C>];
+
+/** Superfície exposta em `window.api` pelo preload. Só aceita os canais listados abaixo. */
+export interface CapyGitApi {
+  invoke<C extends IpcChannel>(channel: C, ...args: InvokeArgs<C>): Promise<IpcResponse<C>>;
+  on<E extends IpcEvent>(event: E, listener: (payload: IpcEvents[E]) => void): () => void;
+}
+
+const channels: Record<IpcChannel, true> = {
+  'app:info': true,
+  'repo:open': true,
+  'repo:openPath': true,
+  'repo:init': true,
+  'repo:clone': true,
+  'repo:recent': true,
+  'repo:forgetRecent': true,
+  'repo:info': true,
+  'repo:close': true,
+  'repo:reveal': true,
+  'git:log': true,
+  'git:status': true,
+  'git:refs': true,
+  'git:commitDetail': true,
+  'git:diff': true,
+  'git:lastCommitMessage': true,
+  'git:stage': true,
+  'git:unstage': true,
+  'git:discard': true,
+  'git:commit': true,
+  'git:checkout': true,
+  'git:branchCreate': true,
+  'git:branchDelete': true,
+  'git:tagCreate': true,
+  'git:tagDelete': true,
+  'git:cherryPick': true,
+  'git:revert': true,
+  'git:reset': true,
+  'git:stashPush': true,
+  'git:stashPop': true,
+  'git:stashApply': true,
+  'git:stashDrop': true,
+  'git:fetch': true,
+  'git:pull': true,
+  'git:push': true,
+};
+
+const events: Record<IpcEvent, true> = {
+  'repo:changed': true,
+  'git:command': true,
+  'op:progress': true,
+};
+
+/** O `Record` acima obriga a listar todo canal do contrato: esquecer um quebra a compilação. */
+export const IPC_CHANNELS: readonly IpcChannel[] = Object.keys(channels) as IpcChannel[];
+export const IPC_EVENTS: readonly IpcEvent[] = Object.keys(events) as IpcEvent[];

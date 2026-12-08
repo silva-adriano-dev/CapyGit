@@ -1,0 +1,38 @@
+appId: dev.capygit.app
+productName: CapyGit
+directories:
+  output: release
+files:
+  - dist/capygit/browser/**
+  - dist-electron/**
+  - package.json
+asar: true
+publish: null
+linux:
+  target: [AppImage, deb]
+  category: Development
+  executableName: capygit
+  syncDesktopName: true
+  maintainer: silva-adriano-dev <silva-adriano-dev@users.noreply.github.com>
+  artifactName: CapyGit-${version}-linux-${arch}.${ext}
+deb:
+  artifactName: CapyGit-${version}-linux-${arch}.deb
+win:
+  target:
+    - target: nsis
+      arch: [x64]
+    - target: portable
+      arch: [x64]
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: CapyGit
+  artifactName: CapyGit-${version}-windows-instalador.${ext}
+portable:
+  artifactName: CapyGit-${version}-windows-portatil.${ext}
+mac:
+  target: dmg
+  category: public.app-category.developer-tools

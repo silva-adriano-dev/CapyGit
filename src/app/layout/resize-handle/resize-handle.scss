@@ -1,0 +1,27 @@
+// Área de clique de 5px, mas só uma linha de 1px visível; destaca em âmbar ao interagir.
+:host {
+  position: relative;
+  z-index: 1;
+  display: block;
+  flex: none;
+  height: 5px;
+  margin: -2px 0;
+  cursor: row-resize;
+  background: linear-gradient(var(--capy-border), var(--capy-border)) center / 100% 1px no-repeat;
+  touch-action: none;
+
+  &:hover,
+  &:focus-visible,
+  &:active {
+    background: var(--capy-accent);
+    outline: none;
+  }
+}
+
+:host(.resize-handle--vertical) {
+  width: 5px;
+  height: auto;
+  margin: 0 -2px;
+  cursor: col-resize;
+  background-size: 1px 100%;
+}

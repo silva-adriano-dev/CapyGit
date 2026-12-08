@@ -1,0 +1,535 @@
+@use '@angular/material' as mat;
+@use '@fontsource-variable/inter';
+@use '@fontsource-variable/jetbrains-mono';
+@use '@angular/cdk' as cdk;
+
+@include cdk.overlay();
+
+// Tema do Angular Material para os componentes das próximas fases.
+// `theme-type: color-scheme` gera cores com light-dark(), seguindo o `color-scheme` do <html>.
+html {
+  color-scheme: dark;
+
+  @include mat.theme(
+    (
+      color: (
+        primary: mat.$orange-palette,
+        tertiary: mat.$cyan-palette,
+        theme-type: color-scheme,
+      ),
+      typography: 'Inter Variable',
+      density: -1,
+    )
+  );
+}
+
+:root {
+  // Superfícies, da mais funda (fundo da janela) à mais alta (toolbar, popovers).
+  --capy-bg: light-dark(#eef0f3, #14171c);
+  --capy-surface: light-dark(#f7f8fa, #1a1e24);
+  --capy-surface-2: light-dark(#ffffff, #20252c);
+  --capy-surface-3: light-dark(#ffffff, #282e37);
+  --capy-hover: light-dark(rgb(15 23 42 / 6%), rgb(255 255 255 / 5%));
+  --capy-active: light-dark(rgb(15 23 42 / 10%), rgb(255 255 255 / 9%));
+  --capy-border: light-dark(#dde1e7, #2b313a);
+  --capy-border-strong: light-dark(#c9ced6, #39404b);
+
+  --capy-text: light-dark(#1d2430, #dfe4ec);
+  --capy-text-muted: light-dark(#5b6676, #8d97a6);
+  --capy-text-faint: light-dark(#8a94a3, #5d6674);
+
+  --capy-accent: light-dark(#c2661f, #f0a35e);
+  --capy-accent-strong: light-dark(#a9541a, #f6b679);
+  --capy-accent-soft: light-dark(rgb(194 102 31 / 12%), rgb(240 163 94 / 14%));
+  --capy-on-accent: light-dark(#ffffff, #24160a);
+  --capy-success: light-dark(#1f8a5b, #4fd19a);
+  --capy-danger: light-dark(#c0362c, #ff7b6e);
+  --capy-danger-soft: light-dark(rgb(192 54 44 / 10%), rgb(255 123 110 / 12%));
+
+  // Cores das lanes do gráfico de commits (Fase 2).
+  --capy-lane-1: #3fb5c9;
+  --capy-lane-2: #f0a35e;
+  --capy-lane-3: #a685f5;
+  --capy-lane-4: #4fd19a;
+  --capy-lane-5: #f26d8f;
+  --capy-lane-6: #e7cf5b;
+
+  --capy-radius: 6px;
+  --capy-radius-lg: 10px;
+  --capy-shadow: light-dark(0 8px 24px rgb(15 23 42 / 10%), 0 8px 24px rgb(0 0 0 / 35%));
+  --capy-font: 'Inter Variable', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --capy-font-mono: 'JetBrains Mono Variable', ui-monospace, 'Cascadia Code', Menlo, monospace;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  color: var(--capy-text);
+  font-family: var(--capy-font);
+  font-size: 12px;
+  font-feature-settings: 'cv11', 'ss01';
+  line-height: 1.4;
+  background: var(--capy-bg);
+  -webkit-font-smoothing: antialiased;
+}
+
+:focus-visible {
+  outline: 2px solid var(--capy-accent);
+  outline-offset: 1px;
+}
+
+::selection {
+  background: var(--capy-accent-soft);
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--capy-border-strong);
+  border: 3px solid transparent;
+  border-radius: 10px;
+  background-clip: padding-box;
+}
+
+// Botões
+
+.button {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  justify-content: center;
+  height: 28px;
+  padding: 0 12px;
+  color: var(--capy-text);
+  font: inherit;
+  font-weight: 500;
+  background: var(--capy-surface-2);
+  border: 1px solid var(--capy-border);
+  border-radius: var(--capy-radius);
+  cursor: pointer;
+  transition:
+    background-color 120ms,
+    border-color 120ms;
+
+  &:hover:not(:disabled) {
+    background: var(--capy-surface-3);
+    border-color: var(--capy-border-strong);
+  }
+
+  &:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+}
+
+.button--primary {
+  color: var(--capy-on-accent);
+  background: var(--capy-accent);
+  border-color: transparent;
+
+  &:hover:not(:disabled) {
+    background: var(--capy-accent-strong);
+    border-color: transparent;
+  }
+}
+
+.icon-button {
+  display: inline-grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  color: var(--capy-text-muted);
+  background: transparent;
+  border: 0;
+  border-radius: var(--capy-radius);
+  cursor: pointer;
+
+  &:hover:not(:disabled) {
+    color: var(--capy-text);
+    background: var(--capy-hover);
+  }
+
+  &:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+  }
+}
+
+// Rótulos
+
+.eyebrow {
+  color: var(--capy-text-faint);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.badge {
+  display: inline-grid;
+  place-items: center;
+  min-width: 20px;
+  height: 18px;
+  padding: 0 6px;
+  color: var(--capy-text-muted);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  background: var(--capy-hover);
+  border-radius: 9px;
+}
+
+.pill {
+  padding: 1px 7px;
+  color: var(--capy-accent);
+  font-size: 10px;
+  font-weight: 600;
+  background: var(--capy-accent-soft);
+  border-radius: 9px;
+}
+
+.empty-state {
+  display: grid;
+  gap: 8px;
+  place-items: center;
+  padding: 16px 24px;
+  color: var(--capy-text-muted);
+  text-align: center;
+
+  .icon {
+    color: var(--capy-text-faint);
+  }
+
+  p {
+    max-width: 240px;
+    margin: 0;
+  }
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+// Colunas do gráfico de commits, compartilhadas entre cabeçalho e linhas.
+.graph-columns {
+  display: grid;
+  grid-template-columns: 180px var(--graph-width, 120px) minmax(200px, 1fr) 160px 110px;
+}
+
+.button--danger {
+  color: #fff;
+  background: var(--capy-danger);
+  border-color: transparent;
+
+  &:hover:not(:disabled) {
+    background: var(--capy-danger);
+    border-color: transparent;
+    filter: brightness(1.1);
+  }
+}
+
+// Diálogos (CDK Dialog)
+
+.cdk-overlay-dark-backdrop {
+  background: rgb(0 0 0 / 45%);
+}
+
+.dialog-panel {
+  max-width: calc(100vw - 32px);
+}
+
+.dialog {
+  display: grid;
+  gap: 12px;
+  width: 440px;
+  max-width: 100%;
+  padding: 20px;
+  color: var(--capy-text);
+  background: var(--capy-surface-2);
+  border: 1px solid var(--capy-border-strong);
+  border-radius: var(--capy-radius-lg);
+  box-shadow: var(--capy-shadow);
+}
+
+.dialog__title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 650;
+}
+
+.dialog__message,
+.dialog__hint {
+  margin: 0;
+  color: var(--capy-text-muted);
+  white-space: pre-line;
+}
+
+.dialog__hint {
+  font-size: 11.5px;
+}
+
+.dialog__actions {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+  margin-top: 4px;
+}
+
+.field {
+  display: grid;
+  gap: 6px;
+}
+
+.field__label {
+  color: var(--capy-text-muted);
+  font-size: 11.5px;
+  font-weight: 500;
+}
+
+.field__input {
+  width: 100%;
+  height: 32px;
+  padding: 0 10px;
+  color: var(--capy-text);
+  font: inherit;
+  background: var(--capy-bg);
+  border: 1px solid var(--capy-border-strong);
+  border-radius: var(--capy-radius);
+
+  &:focus {
+    border-color: var(--capy-accent);
+    outline: none;
+  }
+
+  &::placeholder {
+    color: var(--capy-text-faint);
+  }
+}
+
+textarea.field__input {
+  height: auto;
+  min-height: 64px;
+  padding: 8px 10px;
+  resize: vertical;
+}
+
+// Menus (CDK Menu)
+
+.menu {
+  display: flex;
+  flex-direction: column;
+  min-width: 200px;
+  padding: 4px;
+  background: var(--capy-surface-3);
+  border: 1px solid var(--capy-border-strong);
+  border-radius: 8px;
+  box-shadow: var(--capy-shadow);
+}
+
+.menu__item {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  height: 28px;
+  padding: 0 10px;
+  color: var(--capy-text);
+  font: inherit;
+  text-align: left;
+  white-space: nowrap;
+  background: none;
+  border: 0;
+  border-radius: 5px;
+  cursor: pointer;
+
+  .icon {
+    color: var(--capy-text-muted);
+  }
+
+  &:hover:not(:disabled),
+  &:focus-visible {
+    background: var(--capy-hover);
+    outline: none;
+  }
+
+  &:disabled {
+    opacity: 0.45;
+    cursor: default;
+  }
+}
+
+.menu__item--danger,
+.menu__item--danger .icon {
+  color: var(--capy-danger);
+}
+
+.menu__label {
+  padding: 6px 10px 2px;
+}
+
+.menu__separator {
+  height: 1px;
+  margin: 4px 2px;
+  background: var(--capy-border);
+}
+
+// Rótulos de refs (branches, remotos e tags)
+
+.ref-chip {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+  max-width: 100%;
+  height: 18px;
+  padding: 0 6px;
+  overflow: hidden;
+  color: var(--capy-text);
+  font-size: 11px;
+  font-weight: 500;
+  white-space: nowrap;
+  background: var(--capy-hover);
+  border: 1px solid var(--capy-border-strong);
+  border-radius: 4px;
+
+  span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+
+.ref-chip--head {
+  color: var(--capy-on-accent);
+  font-weight: 650;
+  background: var(--capy-accent);
+  border-color: transparent;
+}
+
+.ref-chip--tag {
+  color: var(--capy-lane-6);
+}
+
+// Listas de arquivos
+
+.status-letter {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  font-size: 10px;
+  font-weight: 700;
+  border-radius: 3px;
+}
+
+.status-letter--added,
+.status-letter--untracked {
+  color: var(--capy-success);
+  background: color-mix(in srgb, var(--capy-success) 16%, transparent);
+}
+
+.status-letter--modified,
+.status-letter--typechange {
+  color: var(--capy-lane-6);
+  background: color-mix(in srgb, var(--capy-lane-6) 16%, transparent);
+}
+
+.status-letter--deleted,
+.status-letter--conflicted {
+  color: var(--capy-danger);
+  background: var(--capy-danger-soft);
+}
+
+.status-letter--renamed,
+.status-letter--copied {
+  color: var(--capy-lane-1);
+  background: color-mix(in srgb, var(--capy-lane-1) 16%, transparent);
+}
+
+.file-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  width: 100%;
+  height: 26px;
+  padding: 0 8px;
+  color: var(--capy-text);
+  font: inherit;
+  text-align: left;
+  background: none;
+  border: 0;
+  border-radius: 5px;
+  cursor: pointer;
+
+  &:hover {
+    background: var(--capy-hover);
+  }
+
+  &[aria-current='true'] {
+    background: var(--capy-accent-soft);
+  }
+}
+
+.file-row__name {
+  flex: none;
+  max-width: 70%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.file-row__dir {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--capy-text-faint);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  direction: rtl;
+  text-align: left;
+}
+
+.avatar {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  color: #fff;
+  font-size: 9.5px;
+  font-weight: 700;
+  border-radius: 50%;
+}
+
+.mono {
+  font-family: var(--capy-font-mono);
+  font-size: 11px;
+}
+
+.button--small {
+  height: 22px;
+  padding: 0 8px;
+  font-size: 11px;
+}
+
+.icon-button--small {
+  width: 22px;
+  height: 22px;
+}
+
+.badge--danger {
+  color: #fff;
+  background: var(--capy-danger);
+}
