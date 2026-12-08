@@ -435,6 +435,15 @@ textarea.field__input {
   border-color: var(--row-lane);
 }
 
+.graph__row .ref-chip[draggable='true'] {
+  cursor: grab;
+}
+
+.graph__row .ref-chip--drop {
+  outline: 2px solid var(--capy-accent);
+  outline-offset: 1px;
+}
+
 .graph__row .ref-chip--head {
   font-weight: 600;
   color: #11151a;

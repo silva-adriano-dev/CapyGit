@@ -146,6 +146,54 @@ describe('git-service com repositório real', () => {
     expect(readFileSync(join(root, 'a.txt'), 'utf8')).toBe('2\n');
   });
 
+  it('merge, rebase e mover branch', async () => {
+    await commitFile('a.txt', '1\n', 'base');
+    await git.createBranch(root, 'feature', undefined, true);
+    await commitFile('b.txt', 'b\n', 'na feature');
+    await git.checkout(root, 'main', 'local');
+    await commitFile('c.txt', 'c\n', 'na main');
+
+    await git.rebase(root, 'main', 'feature');
+    let info = await git.readRepoInfo(root);
+    expect(info.currentBranch).toBe('feature');
+    expect((await git.readLog(root, 0, 10)).map((c) => c.subject)).toEqual([
+      'na feature',
+      'na main',
+      'base',
+    ]);
+
+    await git.checkout(root, 'main', 'local');
+    await git.merge(root, 'feature');
+    expect(readFileSync(join(root, 'b.txt'), 'utf8')).toBe('b\n');
+
+    await git.createBranch(root, 'antiga', undefined, false);
+    await git.moveBranch(root, 'antiga', 'feature');
+    info = await git.readRepoInfo(root);
+    expect(await sh('rev-parse', 'antiga')).toBe(await sh('rev-parse', 'feature'));
+    expect(info.currentBranch).toBe('main');
+  });
+
+  it('merge com conflito pode ser concluído ou abortado', async () => {
+    await commitFile('a.txt', 'base\n', 'base');
+    await git.createBranch(root, 'outra', undefined, true);
+    await commitFile('a.txt', 'outra\n', 'muda na outra');
+    await git.checkout(root, 'main', 'local');
+    await commitFile('a.txt', 'main\n', 'muda na main');
+
+    await expect(git.merge(root, 'outra')).rejects.toThrow();
+    expect((await git.readRepoInfo(root)).state).toBe('merging');
+    await git.abortOperation(root);
+    expect((await git.readRepoInfo(root)).state).toBe('clean');
+    expect(readFileSync(join(root, 'a.txt'), 'utf8')).toBe('main\n');
+
+    await expect(git.merge(root, 'outra')).rejects.toThrow();
+    writeFileSync(join(root, 'a.txt'), 'resolvido\n');
+    await sh('add', 'a.txt');
+    await git.continueOperation(root);
+    expect((await git.readRepoInfo(root)).state).toBe('clean');
+    expect((await git.readLog(root, 0, 1))[0].subject).toMatch(/Merge branch 'outra'/);
+  });
+
   it('nomes de branch inválidos são recusados pelo próprio Git', async () => {
     await commitFile('a.txt', '1\n', 'c1');
 

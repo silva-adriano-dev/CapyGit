@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import { GitActions } from '../../core/state/git-actions';
 import { RepositoryStore } from '../../core/state/repository.store';
 import { Icon } from '../../shared/icon/icon';
 
@@ -36,6 +37,14 @@ const STATE_LABEL = {
       padding-left: 22px;
     }
 
+    .spacer {
+      flex: 1;
+    }
+
+    .banner .button {
+      font-weight: 500;
+    }
+
     p {
       margin: 0;
       color: var(--capy-text-muted);
@@ -43,7 +52,31 @@ const STATE_LABEL = {
   `,
   template: `
     @if (stateLabel(); as label) {
-      <div class="banner"><app-icon name="warning" [size]="15" /> {{ label }}</div>
+      <div class="banner">
+        <app-icon name="warning" [size]="15" /> {{ label }}
+        <span class="spacer"></span>
+        <button
+          type="button"
+          class="button button--small button--primary"
+          [disabled]="conflicts().length > 0 || !!actions.busy()"
+          [title]="
+            conflicts().length
+              ? 'Resolva e marque todos os arquivos como resolvidos primeiro'
+              : 'Conclui a operação com as resoluções feitas'
+          "
+          (click)="actions.continueOperation()"
+        >
+          Continuar
+        </button>
+        <button
+          type="button"
+          class="button button--small"
+          [disabled]="!!actions.busy()"
+          (click)="actions.abortOperation()"
+        >
+          Abortar
+        </button>
+      </div>
     }
     @if (conflicts().length) {
       <ul>
@@ -53,8 +86,8 @@ const STATE_LABEL = {
       </ul>
       <p>
         Resolva os marcadores &lt;&lt;&lt;&lt;&lt;&lt;&lt; / &gt;&gt;&gt;&gt;&gt;&gt;&gt; no seu
-        editor e marque cada arquivo como resolvido (✓) no painel de staging. Depois faça o commit
-        para concluir.
+        editor e marque cada arquivo como resolvido (✓) no painel de staging. Depois clique em
+        Continuar.
       </p>
     } @else {
       <p>Nenhum conflito no momento.</p>
@@ -63,6 +96,7 @@ const STATE_LABEL = {
 })
 export class ConflictsView {
   private readonly store = inject(RepositoryStore);
+  protected readonly actions = inject(GitActions);
   protected readonly conflicts = computed(() => this.store.status()?.conflicted ?? []);
   protected readonly stateLabel = computed(() => {
     const state = this.store.repo()?.state;

@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
 import type { RefLabel } from '../../../../shared/types';
 import { GitActions } from '../../core/state/git-actions';
+import { BranchDragService, DraggedBranch } from '../branch-drag/branch-drag.service';
 import { Icon } from '../../shared/icon/icon';
 import { IconName } from '../../shared/icon/icons';
 
@@ -37,8 +38,15 @@ const ICON: Readonly<Record<RefLabel['type'], IconName>> = {
         class="ref-chip"
         [class.ref-chip--head]="ref.isHead"
         [class.ref-chip--tag]="ref.type === 'tag'"
+        [class.ref-chip--drop]="drag.hovered() === ref.name && ref.type === 'local'"
         [title]="titleOf(ref)"
         (dblclick)="checkout(ref, $event)"
+        [attr.draggable]="isBranch(ref) ? 'true' : null"
+        (dragstart)="isBranch(ref) && drag.start($event, dragged(ref))"
+        (dragend)="drag.end()"
+        (dragover)="isBranch(ref) && drag.over($event, dragged(ref))"
+        (dragleave)="isBranch(ref) && drag.leave(dragged(ref))"
+        (drop)="isBranch(ref) && drag.dropOn($event, dragged(ref))"
       >
         @if (ref.isHead) {
           <app-icon name="check" [size]="11" [strokeWidth]="3" />
@@ -58,6 +66,15 @@ export class RefChips {
   readonly sha = input.required<string>();
 
   private readonly actions = inject(GitActions);
+  protected readonly drag = inject(BranchDragService);
+
+  protected isBranch(ref: RefLabel): boolean {
+    return ref.type === 'local' || ref.type === 'remote';
+  }
+
+  protected dragged(ref: RefLabel): DraggedBranch {
+    return { name: ref.name, kind: ref.type === 'local' ? 'local' : 'remote', sha: this.sha() };
+  }
   protected readonly icons = ICON;
 
   /** HEAD e branches locais primeiro: são as mais úteis de ver. */

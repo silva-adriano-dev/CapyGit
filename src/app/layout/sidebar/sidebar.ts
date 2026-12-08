@@ -2,6 +2,8 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { CdkContextMenuTrigger, CdkMenu, CdkMenuItem } from '@angular/cdk/menu';
 import type { Branch } from '../../../../shared/types';
+import { BranchDragService, DraggedBranch } from '../../features/branch-drag/branch-drag.service';
+import { BranchMenuActions } from '../../features/branch-drag/branch-menu-actions';
 import { GitActions } from '../../core/state/git-actions';
 import { RepositoryStore } from '../../core/state/repository.store';
 import { Icon } from '../../shared/icon/icon';
@@ -12,7 +14,7 @@ type SectionId = 'local' | 'remote' | 'pull-requests' | 'tags' | 'stashes' | 'su
 /** Branches, remotos, tags e stashes do repositório (B1, B3, T2) com filtro (B8). */
 @Component({
   selector: 'app-sidebar',
-  imports: [CdkContextMenuTrigger, CdkMenu, CdkMenuItem, Icon, NgTemplateOutlet],
+  imports: [BranchMenuActions, CdkContextMenuTrigger, CdkMenu, CdkMenuItem, Icon, NgTemplateOutlet],
   styleUrl: './sidebar.scss',
   template: `
     <div class="sidebar__filter">
@@ -61,6 +63,13 @@ type SectionId = 'local' | 'remote' | 'pull-requests' | 'tags' | 'stashes' | 'su
                 [title]="branchTitle(branch)"
                 (click)="selectCommit(branch.sha)"
                 (dblclick)="!branch.isCurrent && actions.checkout(branch.name, 'local')"
+                draggable="true"
+                [class.sidebar__item--drop]="drag.hovered() === branch.name"
+                (dragstart)="drag.start($event, dragged(branch, 'local'))"
+                (dragend)="drag.end()"
+                (dragover)="drag.over($event, dragged(branch, 'local'))"
+                (dragleave)="drag.leave(dragged(branch, 'local'))"
+                (drop)="drag.dropOn($event, dragged(branch, 'local'))"
                 [cdkContextMenuTriggerFor]="localMenu"
                 [cdkContextMenuTriggerData]="{ $implicit: branch }"
               >
@@ -121,6 +130,9 @@ type SectionId = 'local' | 'remote' | 'pull-requests' | 'tags' | 'stashes' | 'su
                   [title]="row.item.name + ' — duplo clique para checkout (cria a branch local)'"
                   (click)="selectCommit(row.item.sha)"
                   (dblclick)="actions.checkout(row.item.name, 'remote')"
+                  draggable="true"
+                  (dragstart)="drag.start($event, dragged(row.item, 'remote'))"
+                  (dragend)="drag.end()"
                   [cdkContextMenuTriggerFor]="remoteMenu"
                   [cdkContextMenuTriggerData]="{ $implicit: row.item }"
                 >
@@ -303,6 +315,7 @@ type SectionId = 'local' | 'remote' | 'pull-requests' | 'tags' | 'stashes' | 'su
         >
           <app-icon name="copy" [size]="14" /> Copiar nome
         </button>
+        <app-branch-menu-actions [name]="branch.name" [sha]="branch.sha" />
         <div class="menu__separator"></div>
         <button
           class="menu__item menu__item--danger"
@@ -327,6 +340,7 @@ type SectionId = 'local' | 'remote' | 'pull-requests' | 'tags' | 'stashes' | 'su
         <button class="menu__item" cdkMenuItem (cdkMenuItemTriggered)="selectCommit(branch.sha)">
           <app-icon name="commit" [size]="14" /> Mostrar commit
         </button>
+        <app-branch-menu-actions [name]="branch.name" [sha]="branch.sha" />
       </div>
     </ng-template>
 
@@ -388,6 +402,11 @@ type SectionId = 'local' | 'remote' | 'pull-requests' | 'tags' | 'stashes' | 'su
 export class Sidebar {
   protected readonly store = inject(RepositoryStore);
   protected readonly actions = inject(GitActions);
+  protected readonly drag = inject(BranchDragService);
+
+  protected dragged(branch: Branch, kind: 'local' | 'remote'): DraggedBranch {
+    return { name: branch.name, kind, sha: branch.sha };
+  }
 
   protected readonly filter = signal('');
   private readonly openSections = signal<ReadonlySet<SectionId>>(

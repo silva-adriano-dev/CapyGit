@@ -9,6 +9,7 @@ import type {
   OpenRepoResult,
   ResetMode,
 } from '../../../../shared/types';
+import { BottomPanelStore } from '../../layout/bottom-panel/bottom-panel.store';
 import { DialogService } from '../../shared/dialog/dialog.service';
 import { CAPYGIT_API, errorMessage } from '../api/capygit-api';
 import { NotificationsStore } from '../notifications/notifications.store';
@@ -27,6 +28,7 @@ export class GitActions {
   private readonly store = inject(RepositoryStore);
   private readonly dialogs = inject(DialogService);
   private readonly notifications = inject(NotificationsStore);
+  private readonly bottomPanel = inject(BottomPanelStore);
 
   readonly busy = signal<string | null>(null);
   readonly isBusy = computed(() => this.busy() !== null);
@@ -247,15 +249,100 @@ export class GitActions {
     if (confirmed) await this.write('Revertendo', 'git:revert', { sha }, 'Commit revertido');
   }
 
-  async reset(sha: string, mode: ResetMode): Promise<void> {
+  /** `targetLabel` aparece no lugar do hash quando o destino é uma branch. */
+  async reset(sha: string, mode: ResetMode, targetLabel?: string): Promise<void> {
     const branch = this.store.repo()?.currentBranch ?? 'HEAD';
     const confirmed = await this.dialogs.confirm({
-      title: `Reset ${mode} de ${branch} para ${sha.slice(0, 7)}?`,
+      title: `Reset ${mode} de ${branch} para ${targetLabel ?? sha.slice(0, 7)}?`,
       message: `O reset ${mode} ${RESET_DESCRIPTION[mode]}.`,
       confirmLabel: `Reset ${mode}`,
       danger: mode === 'hard',
     });
     if (confirmed) await this.write('Reset', 'git:reset', { sha, mode }, `Reset ${mode} concluído`);
+  }
+
+  // Merge, rebase e operações em andamento
+
+  /** Merge de `source` na branch atual. */
+  async merge(source: string): Promise<void> {
+    const current = this.store.repo()?.currentBranch;
+    if (!current) {
+      this.notifications.show('error', 'Faça checkout de uma branch antes do merge.');
+      return;
+    }
+    await this.writeOrConflict(
+      'Merge',
+      'git:merge',
+      { ref: source },
+      `${source} mesclada em ${current}`,
+    );
+  }
+
+  /** Merge de `source` em `target`; se `target` não for a atual, faz checkout dela antes. */
+  async mergeInto(source: string, target: string): Promise<void> {
+    if (target !== this.store.repo()?.currentBranch) {
+      const confirmed = await this.dialogs.confirm({
+        title: `Merge de ${source} em ${target}?`,
+        message: `Vai fazer checkout de ${target} e depois o merge de ${source} nela.`,
+        confirmLabel: 'Checkout e merge',
+      });
+      if (!confirmed || !(await this.checkout(target, 'local'))) return;
+    }
+    await this.merge(source);
+  }
+
+  /** Rebase de `branch` sobre `onto`; se `branch` não for a atual, o Git faz checkout dela. */
+  async rebase(branch: string, onto: string): Promise<void> {
+    const isCurrent = branch === this.store.repo()?.currentBranch;
+    const confirmed = await this.dialogs.confirm({
+      title: `Rebase de ${branch} sobre ${onto}?`,
+      message:
+        `Os commits de ${branch} que não estão em ${onto} serão reaplicados por cima de ${onto}, ` +
+        `com hashes novos.` +
+        (isCurrent ? '' : ` O checkout de ${branch} é feito antes.`) +
+        ` Se ${branch} já foi enviada, o próximo push precisará de força.`,
+      confirmLabel: 'Fazer rebase',
+    });
+    if (!confirmed) return;
+    await this.writeOrConflict(
+      'Rebase',
+      'git:rebase',
+      isCurrent ? { onto } : { onto, branch },
+      `${branch} agora está sobre ${onto}`,
+    );
+  }
+
+  /** Aponta uma branch que não está em uso para outra (reset sem checkout). */
+  async moveBranch(name: string, target: string): Promise<void> {
+    const confirmed = await this.dialogs.confirm({
+      title: `Reset de ${name} para ${target}?`,
+      message: `${name} passará a apontar para o mesmo commit de ${target}. Commits que só existiam em ${name} deixam de ter branch.`,
+      confirmLabel: 'Fazer reset',
+      danger: true,
+    });
+    if (!confirmed) return;
+    await this.write(
+      'Reset de branch',
+      'git:branchMove',
+      { name, target },
+      `${name} agora aponta para ${target}`,
+    );
+  }
+
+  /** Conclui o merge/rebase/cherry-pick/revert em andamento depois de resolver os conflitos. */
+  continueOperation(): Promise<void> {
+    return this.writeOrConflict('Continuando', 'git:operationContinue', {}, 'Operação concluída');
+  }
+
+  async abortOperation(): Promise<void> {
+    const confirmed = await this.dialogs.confirm({
+      title: 'Abortar a operação em andamento?',
+      message:
+        'O repositório volta ao estado de antes do merge/rebase. Resoluções de conflito feitas até aqui são perdidas.',
+      confirmLabel: 'Abortar',
+      danger: true,
+    });
+    if (confirmed) await this.write('Abortando', 'git:operationAbort', {}, 'Operação abortada');
   }
 
   // Stash
@@ -335,6 +422,42 @@ export class GitActions {
     if (success) this.notifications.show('success', success);
     await this.store.refresh();
     return true;
+  }
+
+  /**
+   * Para merge e rebase: se o Git parar por conflitos, isso não é um erro a mostrar,
+   * e sim um estado a resolver; abre o painel de conflitos.
+   */
+  private async writeOrConflict<C extends IpcChannel>(
+    label: string,
+    channel: C,
+    request: Omit<InvokeArgs<C>[0] & object, 'repoId'>,
+    success: string,
+  ): Promise<void> {
+    const repo = this.store.repo();
+    if (!repo) return;
+    const args = [{ ...request, repoId: repo.id }] as unknown as InvokeArgs<C>;
+    let failure: unknown = null;
+    this.busy.set(label);
+    try {
+      await this.api.invoke(channel, ...args);
+    } catch (error) {
+      failure = error;
+    } finally {
+      this.busy.set(null);
+    }
+    await this.store.refresh();
+    if (!failure) {
+      this.notifications.show('success', success);
+    } else if (this.store.repo()?.state !== 'clean') {
+      this.notifications.show(
+        'info',
+        `${label} parou por conflitos: resolva os arquivos e clique em Continuar no painel Conflitos.`,
+      );
+      this.bottomPanel.show('conflicts');
+    } else {
+      this.notifications.show('error', errorMessage(failure));
+    }
   }
 
   /** Devolve `undefined` só quando falha; canais sem resposta (void) viram `true`. */

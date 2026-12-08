@@ -147,6 +147,27 @@ export function registerGitIpc({ registry, queue }: GitIpcDependencies): void {
     write(r?.repoId, (root) => git.cherryPick(root, validate.sha(r?.sha))),
   );
   handle('git:revert', (r) => write(r?.repoId, (root) => git.revert(root, validate.sha(r?.sha))));
+  handle('git:merge', (r) => write(r?.repoId, (root) => git.merge(root, validate.refName(r?.ref))));
+  handle('git:rebase', (r) =>
+    write(r?.repoId, (root) =>
+      git.rebase(
+        root,
+        validate.refName(r?.onto, 'onto'),
+        r?.branch === undefined ? undefined : validate.refName(r.branch, 'branch'),
+      ),
+    ),
+  );
+  handle('git:branchMove', (r) =>
+    write(r?.repoId, (root) =>
+      git.moveBranch(
+        root,
+        validate.refName(r?.name, 'branch'),
+        validate.refName(r?.target, 'destino'),
+      ),
+    ),
+  );
+  handle('git:operationContinue', (r) => write(r?.repoId, (root) => git.continueOperation(root)));
+  handle('git:operationAbort', (r) => write(r?.repoId, (root) => git.abortOperation(root)));
   handle('git:reset', (r) =>
     write(r?.repoId, (root) =>
       git.reset(

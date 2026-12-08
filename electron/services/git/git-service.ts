@@ -282,6 +282,51 @@ export async function reset(root: string, sha: string, mode: ResetMode): Promise
   await runGit(root, ['reset', `--${mode}`, sha]);
 }
 
+// `core.editor=true` aceita a mensagem padrão sem abrir editor (não há terminal no app).
+const NO_EDITOR = ['-c', 'core.editor=true'];
+
+/** Merge de `ref` na branch atual. Com conflitos o Git sai com erro e o repositório fica em merge. */
+export async function merge(root: string, ref: string): Promise<void> {
+  await runGit(root, [...NO_EDITOR, 'merge', '--no-edit', ref]);
+}
+
+/** Rebase de `branch` (ou da branch atual) sobre `onto`. Com `branch`, o Git faz checkout dela antes. */
+export async function rebase(root: string, onto: string, branch?: string): Promise<void> {
+  await runGit(root, [...NO_EDITOR, 'rebase', onto, ...(branch ? [branch] : [])]);
+}
+
+/** Move uma branch que não está em uso para outro commit (`git branch -f`). */
+export async function moveBranch(root: string, name: string, target: string): Promise<void> {
+  await runGit(root, ['branch', '-f', name, target]);
+}
+
+const CONTINUE_ARGS: Readonly<Record<Exclude<RepoState, 'clean'>, string[]>> = {
+  merging: ['commit', '--no-edit'],
+  rebasing: ['rebase', '--continue'],
+  'cherry-picking': ['cherry-pick', '--continue'],
+  reverting: ['revert', '--continue'],
+};
+const ABORT_ARGS: Readonly<Record<Exclude<RepoState, 'clean'>, string[]>> = {
+  merging: ['merge', '--abort'],
+  rebasing: ['rebase', '--abort'],
+  'cherry-picking': ['cherry-pick', '--abort'],
+  reverting: ['revert', '--abort'],
+};
+
+/** Conclui o merge/rebase/cherry-pick/revert em andamento depois de resolver os conflitos. */
+export async function continueOperation(root: string): Promise<void> {
+  const { state } = await readRepoInfo(root);
+  if (state === 'clean') return;
+  await runGit(root, [...NO_EDITOR, ...CONTINUE_ARGS[state]]);
+}
+
+/** Desiste da operação em andamento e volta ao estado de antes dela. */
+export async function abortOperation(root: string): Promise<void> {
+  const { state } = await readRepoInfo(root);
+  if (state === 'clean') return;
+  await runGit(root, ABORT_ARGS[state]);
+}
+
 export async function stashPush(
   root: string,
   message: string | undefined,

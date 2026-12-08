@@ -1,5 +1,6 @@
 import { Component, inject } from '@angular/core';
 import { RepositoryStore } from '../../core/state/repository.store';
+import { BranchDropMenu } from '../../features/branch-drag/branch-drop-menu';
 import { FileViewer } from '../../features/file-viewer/file-viewer';
 import { CommitGraph } from '../../features/graph/commit-graph';
 import { Welcome } from '../../features/welcome/welcome';
@@ -18,6 +19,7 @@ import { Toolbar } from '../toolbar/toolbar';
   imports: [
     BottomPanel,
     CommitGraph,
+    BranchDropMenu,
     DetailsPanel,
     FileViewer,
     Notifications,
@@ -68,6 +70,7 @@ import { Toolbar } from '../toolbar/toolbar';
     <app-bottom-panel [style.height.px]="layout.bottom()" />
     <app-status-bar />
     <app-notifications />
+    <app-branch-drop-menu />
   `,
 })
 export class Shell {

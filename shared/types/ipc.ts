@@ -82,6 +82,14 @@ export interface IpcContract {
   'git:cherryPick': { request: RepoRequest & { sha: string }; response: void };
   'git:revert': { request: RepoRequest & { sha: string }; response: void };
   'git:reset': { request: RepoRequest & { sha: string; mode: ResetMode }; response: void };
+  /** Merge de `ref` na branch atual. */
+  'git:merge': { request: RepoRequest & { ref: string }; response: void };
+  /** Rebase de `branch` (padrão: a atual) sobre `onto`. */
+  'git:rebase': { request: RepoRequest & { onto: string; branch?: string }; response: void };
+  /** Aponta a branch `name` (que não pode ser a atual) para `target`. */
+  'git:branchMove': { request: RepoRequest & { name: string; target: string }; response: void };
+  'git:operationContinue': { request: RepoRequest; response: void };
+  'git:operationAbort': { request: RepoRequest; response: void };
   'git:stashPush': {
     request: RepoRequest & { message?: string; includeUntracked: boolean };
     response: void;
@@ -160,6 +168,11 @@ const channels: Record<IpcChannel, true> = {
   'git:cherryPick': true,
   'git:revert': true,
   'git:reset': true,
+  'git:merge': true,
+  'git:rebase': true,
+  'git:branchMove': true,
+  'git:operationContinue': true,
+  'git:operationAbort': true,
   'git:stashPush': true,
   'git:stashPop': true,
   'git:stashApply': true,
