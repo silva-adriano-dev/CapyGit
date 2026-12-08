@@ -2,6 +2,8 @@
 
 Cliente Git desktop (Electron + Angular) com gráfico de commits e integração com GitHub e GitLab.
 
+> **Projeto com fins de estudo.** O CapyGit é desenvolvido para aprender e praticar Electron, Angular e o funcionamento interno do Git. Ele é gratuito, de código aberto (MIT) e sem fins comerciais.
+
 ## Download
 
 Baixe a versão mais recente na página de [Releases](https://github.com/silva-adriano-dev/CapyGit/releases/latest):
@@ -73,6 +75,37 @@ src/app/
 - O build é servido por `app://capygit/` com CSP restritiva, nunca por `file://`.
 - Todo handler IPC recusa chamadas que não venham da origem do app.
 - Comandos Git com argumentos em array, sem shell.
+
+## Code signing policy
+
+Política de assinatura de código dos instaladores do Windows.
+
+_Pedido de certificado em análise: até a aprovação, os instaladores ainda saem sem assinatura._
+
+Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org).
+
+- Os executáveis são compilados a partir deste repositório pelo [workflow de Release](.github/workflows/release.yml) do GitHub Actions, nunca na máquina de alguém.
+- Só são assinados os executáveis do próprio CapyGit, gerados a partir do código deste repositório.
+- Cada pedido de assinatura é aprovado manualmente antes de cada release.
+
+**Papéis**
+
+| Papel                                   | Membros                                                   |
+| --------------------------------------- | --------------------------------------------------------- |
+| Autores (committers)                    | [silva-adriano-dev](https://github.com/silva-adriano-dev) |
+| Revisores (revisam contribuições e PRs) | [silva-adriano-dev](https://github.com/silva-adriano-dev) |
+| Aprovadores (aprovam cada assinatura)   | [silva-adriano-dev](https://github.com/silva-adriano-dev) |
+
+Todos os membros usam autenticação em dois fatores no GitHub e no SignPath.
+
+### Privacidade
+
+O CapyGit não coleta dados nem envia telemetria. Ele só se conecta a outros sistemas nestes casos:
+
+- **Comandos do Git pedidos por você** (clone, fetch, pull, push), para os remotos que você configurou, com as credenciais que você digitar.
+- **Busca de atualizações**: a versão instalada consulta os [releases deste repositório no GitHub](https://github.com/silva-adriano-dev/CapyGit/releases) ao abrir e a cada 6 horas, e baixa a versão nova quando existe. Esse acesso segue a [política de privacidade do GitHub](https://docs.github.com/pt/site-policy/privacy-policies/github-general-privacy-statement).
+
+Logins e senhas digitados no app são repassados só ao Git e não são gravados pelo CapyGit.
 
 ## Progresso
 

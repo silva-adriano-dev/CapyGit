@@ -12,3 +12,5 @@ A partir da 0.2.0 o CapyGit instalado se atualiza sozinho: a versão nova é bai
 **Requisito:** Git 2.30 ou mais novo instalado no sistema.
 
 > Os executáveis não são assinados digitalmente. No Windows, se aparecer o aviso do SmartScreen, clique em **Mais informações → Executar assim mesmo**.
+
+Projeto com fins de estudo. Veja a [Code signing policy](https://github.com/silva-adriano-dev/CapyGit#code-signing-policy) e a política de privacidade no README.
