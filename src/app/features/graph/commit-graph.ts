@@ -1,4 +1,14 @@
-import { ChangeDetectionStrategy, Component, computed, inject, viewChild } from '@angular/core';
+import {
+  afterNextRender,
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  effect,
+  inject,
+  Injector,
+  untracked,
+  viewChild,
+} from '@angular/core';
 import {
   CdkFixedSizeVirtualScroll,
   CdkVirtualForOf,
@@ -222,6 +232,25 @@ export class CommitGraph {
   protected readonly store = inject(RepositoryStore);
   protected readonly actions = inject(GitActions);
   private readonly viewport = viewChild.required(CdkVirtualScrollViewport);
+  private readonly injector = inject(Injector);
+
+  /** Chave da linha selecionada; só muda quando a seleção aponta para outra linha. */
+  private readonly selectedKey = computed(() => {
+    const selection = this.store.selection();
+    if (selection?.kind === 'commit') return selection.sha;
+    return selection?.kind === 'wip' ? 'wip' : null;
+  });
+
+  constructor() {
+    // Quando a seleção vem de fora (branch ou tag na barra lateral), rola a árvore até a linha.
+    effect(() => {
+      const key = this.selectedKey();
+      if (!key) return;
+      const index = untracked(() => this.items().findIndex((item) => item.key === key));
+      if (index < 0) return;
+      afterNextRender(() => this.scrollIntoView(index, true), { injector: this.injector });
+    });
+  }
 
   protected readonly rowHeight = ROW_HEIGHT;
   protected readonly relativeDate = relativeDate;
@@ -299,13 +328,17 @@ export class CommitGraph {
     this.scrollIntoView(next);
   }
 
-  private scrollIntoView(index: number): void {
+  /**
+   * Rola só se a linha estiver fora da tela. `center` põe a linha no meio (salto de longe);
+   * sem ele, rola o mínimo (navegação pelas setas).
+   */
+  private scrollIntoView(index: number, center = false): void {
     const viewport = this.viewport();
-    const { start, end } = viewport.getRenderedRange();
     const visibleRows = Math.floor(viewport.getViewportSize() / ROW_HEIGHT);
-    const top = Math.round(viewport.measureScrollOffset() / ROW_HEIGHT);
-    if (index < top) viewport.scrollToIndex(index);
-    else if (index >= top + visibleRows) viewport.scrollToIndex(index - visibleRows + 1);
-    else if (index < start || index >= end) viewport.scrollToIndex(index);
+    const top = viewport.measureScrollOffset() / ROW_HEIGHT;
+    if (index >= Math.ceil(top) && index < Math.floor(top) + visibleRows) return;
+    if (center) viewport.scrollToIndex(Math.max(0, index - Math.floor(visibleRows / 2)));
+    else if (index < top) viewport.scrollToIndex(index);
+    else viewport.scrollToIndex(index - visibleRows + 1);
   }
 }

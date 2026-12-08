@@ -424,6 +424,8 @@ textarea.field__input {
 
 // No gráfico, as etiquetas assumem a cor da coluna da branch.
 .graph__row .ref-chip {
+  font-size: 10.5px;
+  font-weight: 450;
   height: 20px;
   color: var(--capy-text);
   background: color-mix(in srgb, var(--row-lane) 22%, var(--capy-bg));
@@ -431,6 +433,7 @@ textarea.field__input {
 }
 
 .graph__row .ref-chip--head {
+  font-weight: 600;
   color: #11151a;
   background: var(--row-lane);
 }

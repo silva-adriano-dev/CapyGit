@@ -59,6 +59,7 @@ type SectionId = 'local' | 'remote' | 'pull-requests' | 'tags' | 'stashes' | 'su
                 [style.--depth]="row.depth"
                 [class.sidebar__item--current]="branch.isCurrent"
                 [title]="branchTitle(branch)"
+                (click)="selectCommit(branch.sha)"
                 (dblclick)="!branch.isCurrent && actions.checkout(branch.name, 'local')"
                 [cdkContextMenuTriggerFor]="localMenu"
                 [cdkContextMenuTriggerData]="{ $implicit: branch }"
@@ -118,6 +119,7 @@ type SectionId = 'local' | 'remote' | 'pull-requests' | 'tags' | 'stashes' | 'su
                   class="sidebar__item"
                   [style.--depth]="row.depth + 1"
                   [title]="row.item.name + ' — duplo clique para checkout (cria a branch local)'"
+                  (click)="selectCommit(row.item.sha)"
                   (dblclick)="actions.checkout(row.item.name, 'remote')"
                   [cdkContextMenuTriggerFor]="remoteMenu"
                   [cdkContextMenuTriggerData]="{ $implicit: row.item }"
@@ -466,7 +468,7 @@ export class Sidebar {
   }
 
   protected selectCommit(sha: string): void {
-    void this.store.select({ kind: 'commit', sha });
+    void this.store.revealCommit(sha);
   }
 
   protected branchTitle(branch: Branch): string {

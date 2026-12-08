@@ -51,6 +51,7 @@ function setup(logPages: (skip: number) => ReturnType<typeof commits>) {
     'git:status': () => EMPTY_STATUS,
     'git:refs': () => EMPTY_REFS,
     'git:log': (request: { skip: number }) => logPages(request.skip),
+    'git:commitDetail': () => null,
     'repo:close': () => undefined,
   });
   TestBed.configureTestingModule({ providers: [{ provide: CAPYGIT_API, useValue: fake.api }] });
@@ -68,6 +69,17 @@ describe('RepositoryStore', () => {
     expect(store.commits()).toHaveLength(LOG_PAGE_SIZE + 10);
     expect(store.hasMoreCommits()).toBe(false);
     expect(store.graph()).toHaveLength(LOG_PAGE_SIZE + 10);
+  });
+
+  it('ao revelar um commit antigo, carrega páginas até ele aparecer e o seleciona', async () => {
+    const { store } = setup((skip) => commits(skip < 3 * LOG_PAGE_SIZE ? LOG_PAGE_SIZE : 5, skip));
+    await store.show(REPO);
+    const target = (2 * LOG_PAGE_SIZE + 7).toString(16).padStart(40, '0');
+
+    await store.revealCommit(target);
+
+    expect(store.commits()).toHaveLength(3 * LOG_PAGE_SIZE);
+    expect(store.selection()).toEqual({ kind: 'commit', sha: target });
   });
 
   it('recarrega quando o main avisa que o repositório mudou', async () => {

@@ -31,8 +31,8 @@ import { AVATAR_RADIUS, laneColor, laneX, ROW_HEIGHT, rowGeometry } from './grap
 
     .initials {
       fill: #fff;
-      font-size: 9px;
-      font-weight: 700;
+      font-size: 8.5px;
+      font-weight: 600;
       letter-spacing: 0.02em;
       text-anchor: middle;
       dominant-baseline: central;

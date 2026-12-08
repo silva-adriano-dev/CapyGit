@@ -16,6 +16,8 @@ import { CAPYGIT_API, errorMessage } from '../api/capygit-api';
 import { NotificationsStore } from '../notifications/notifications.store';
 
 export const LOG_PAGE_SIZE = 400;
+/** Até 4.000 commits atrás ao procurar o commit de uma branch ou tag. */
+const MAX_REVEAL_PAGES = 10;
 const REFRESH_DEBOUNCE_MS = 150;
 const OPEN_TABS_KEY = 'capygit.abas';
 
@@ -232,6 +234,27 @@ export class RepositoryStore {
     } finally {
       this.loading.set(false);
     }
+  }
+
+  /**
+   * Seleciona um commit e garante que ele esteja carregado na árvore (para a árvore rolar até ele),
+   * buscando mais páginas do log se preciso. Desiste depois de MAX_REVEAL_PAGES páginas.
+   */
+  async revealCommit(sha: string): Promise<void> {
+    for (let page = 0; page < MAX_REVEAL_PAGES; page++) {
+      if (this.commits().some((commit) => commit.sha === sha) || !this.hasMoreCommits()) break;
+      const loaded = this.commits().length;
+      await this.loadMoreCommits();
+      if (this.commits().length === loaded) break;
+    }
+    if (!this.commits().some((commit) => commit.sha === sha)) {
+      this.notifications.show(
+        'info',
+        'Esse commit está longe demais no histórico para mostrar na árvore.',
+      );
+      return;
+    }
+    await this.select({ kind: 'commit', sha });
   }
 
   async select(selection: Selection): Promise<void> {
