@@ -228,7 +228,10 @@ body {
 // Colunas do gráfico de commits, compartilhadas entre cabeçalho e linhas.
 .graph-columns {
   display: grid;
-  grid-template-columns: 180px var(--graph-width, 120px) minmax(200px, 1fr) 160px 110px;
+  grid-template-columns:
+    var(--col-refs, 180px) var(--graph-width, 120px) minmax(var(--col-message, 160px), 1fr)
+    var(--col-author, 160px) var(--col-date, 110px);
+  min-width: var(--graph-min-width);
 }
 
 .button--danger {

@@ -19,6 +19,7 @@
 .shell__center {
   display: grid;
   grid-template-rows: minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
   flex: 1;
   min-width: 0;
   overflow: hidden;

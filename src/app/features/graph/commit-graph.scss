@@ -2,20 +2,70 @@
   position: relative;
   display: flex;
   flex-direction: column;
+  min-width: 0;
   min-height: 0;
+  // As colunas podem somar mais que a tela: a rolagem fica dentro da árvore, sem empurrar os painéis.
+  overflow: hidden;
   background: var(--capy-bg);
 }
 
-.graph__header {
+.graph__header-track {
   flex: none;
-  height: 30px;
-  align-items: center;
+  overflow: hidden;
   background: var(--capy-surface);
   border-bottom: 1px solid var(--capy-border);
+}
 
-  > span {
-    padding: 0 10px;
+.graph__header {
+  height: 30px;
+  align-items: center;
+}
+
+.graph__heading {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: 100%;
+  min-width: 0;
+  padding: 0 10px;
+}
+
+// Área de arrasto na borda direita de cada título; a linha aparece ao passar o mouse.
+.graph__resizer {
+  position: absolute;
+  top: 0;
+  right: -4px;
+  z-index: 1;
+  width: 8px;
+  height: 100%;
+  cursor: col-resize;
+  touch-action: none;
+
+  &::after {
+    position: absolute;
+    top: 7px;
+    bottom: 7px;
+    left: 3.5px;
+    width: 1px;
+    content: '';
+    background: var(--capy-border-strong);
   }
+
+  &:hover::after,
+  :host(.graph--resizing) &::after {
+    left: 3px;
+    width: 2px;
+    background: var(--capy-accent);
+  }
+}
+
+.graph__heading:last-child .graph__resizer {
+  right: 0;
+}
+
+:host(.graph--resizing) {
+  cursor: col-resize;
+  user-select: none;
 }
 
 .graph__viewport {
@@ -27,6 +77,7 @@
 }
 
 .graph__row {
+  min-width: var(--graph-min-width);
   align-items: center;
   height: 34px;
   font-size: 11.5px;

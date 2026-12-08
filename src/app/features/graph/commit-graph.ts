@@ -4,8 +4,10 @@ import {
   Component,
   computed,
   effect,
+  ElementRef,
   inject,
   Injector,
+  signal,
   untracked,
   viewChild,
 } from '@angular/core';
@@ -28,6 +30,7 @@ import {
 } from '../../shared/format/format';
 import { Icon } from '../../shared/icon/icon';
 import { GraphCell } from './graph-cell';
+import { GraphColumnId, GraphColumnsStore } from './graph-columns.store';
 import { graphWidth, laneColor, ROW_HEIGHT } from './graph-geometry';
 import { RefChips } from './ref-chips';
 
@@ -60,14 +63,33 @@ const LOAD_MORE_THRESHOLD = 80;
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styleUrl: './commit-graph.scss',
-  host: { '[style.--graph-width.px]': 'graphColumnWidth()' },
+  host: {
+    '[style.--graph-width.px]': 'graphColumnWidth()',
+    '[style.--col-refs.px]': 'columns.refs()',
+    '[style.--col-message.px]': 'columns.message()',
+    '[style.--col-author.px]': 'columns.author()',
+    '[style.--col-date.px]': 'columns.date()',
+    '[style.--graph-min-width.px]': 'minWidth()',
+    '[class.graph--resizing]': 'resizing()',
+  },
   template: `
-    <div class="graph-columns graph__header" role="row">
-      <span class="eyebrow" role="columnheader">Branch / tag</span>
-      <span class="eyebrow" role="columnheader">Gráfico</span>
-      <span class="eyebrow" role="columnheader">Mensagem do commit</span>
-      <span class="eyebrow" role="columnheader">Autor</span>
-      <span class="eyebrow" role="columnheader">Data</span>
+    <div class="graph__header-track" #headerTrack>
+      <div class="graph-columns graph__header" role="row">
+        @for (column of headerColumns; track column.id) {
+          <span class="eyebrow graph__heading" role="columnheader">
+            <span class="graph__ellipsis">{{ column.label }}</span>
+            <span
+              class="graph__resizer"
+              role="separator"
+              aria-orientation="vertical"
+              [attr.aria-label]="'Largura da coluna ' + column.label"
+              title="Arraste para mudar a largura · duplo clique volta ao padrão"
+              (pointerdown)="startResize($event, column.id)"
+              (dblclick)="columns.reset(column.id)"
+            ></span>
+          </span>
+        }
+      </div>
     </div>
 
     <cdk-virtual-scroll-viewport
@@ -79,6 +101,7 @@ const LOAD_MORE_THRESHOLD = 80;
       role="grid"
       aria-label="Histórico de commits"
       (scrolledIndexChange)="onScrolled($event)"
+      (scroll)="syncHeader()"
       (keydown)="onKeydown($event)"
     >
       <div
@@ -233,6 +256,26 @@ export class CommitGraph {
   protected readonly actions = inject(GitActions);
   private readonly viewport = viewChild.required(CdkVirtualScrollViewport);
   private readonly injector = inject(Injector);
+  protected readonly columns = inject(GraphColumnsStore);
+  private readonly headerTrack = viewChild.required<ElementRef<HTMLElement>>('headerTrack');
+
+  protected readonly headerColumns: readonly { id: GraphColumnId; label: string }[] = [
+    { id: 'refs', label: 'Branch / tag' },
+    { id: 'graph', label: 'Gráfico' },
+    { id: 'message', label: 'Mensagem do commit' },
+    { id: 'author', label: 'Autor' },
+    { id: 'date', label: 'Data' },
+  ];
+  protected readonly resizing = signal(false);
+  /** Abaixo disso a árvore ganha rolagem lateral em vez de espremer as colunas. */
+  protected readonly minWidth = computed(
+    () =>
+      this.columns.refs() +
+      this.graphColumnWidth() +
+      this.columns.message() +
+      this.columns.author() +
+      this.columns.date(),
+  );
 
   /** Chave da linha selecionada; só muda quando a seleção aponta para outra linha. */
   private readonly selectedKey = computed(() => {
@@ -279,6 +322,8 @@ export class CommitGraph {
   });
 
   protected readonly graphColumnWidth = computed(() => {
+    const custom = this.columns.graph();
+    if (custom !== null) return custom;
     const lanes = this.store.graph().reduce((max, row) => Math.max(max, row.width), 1);
     return Math.min(MAX_GRAPH_WIDTH, Math.max(MIN_GRAPH_WIDTH, graphWidth(lanes)));
   });
@@ -307,6 +352,33 @@ export class CommitGraph {
     void this.store.select(
       item.kind === 'wip' ? { kind: 'wip' } : { kind: 'commit', sha: item.key },
     );
+  }
+
+  /** O cabeçalho fica fora da área que rola: acompanha a rolagem lateral das linhas. */
+  protected syncHeader(): void {
+    this.headerTrack().nativeElement.scrollLeft = this.viewport().measureScrollOffset('left');
+  }
+
+  /** Arrastar a divisória à direita do título muda a largura da coluna. */
+  protected startResize(event: PointerEvent, id: GraphColumnId): void {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    const handle = event.target as HTMLElement;
+    const startX = event.clientX;
+    const startWidth = handle.parentElement!.getBoundingClientRect().width;
+    handle.setPointerCapture(event.pointerId);
+    this.resizing.set(true);
+    const move = (moveEvent: PointerEvent) =>
+      this.columns.resize(id, startWidth + moveEvent.clientX - startX);
+    const stop = () => {
+      handle.removeEventListener('pointermove', move);
+      handle.removeEventListener('pointerup', stop);
+      handle.removeEventListener('pointercancel', stop);
+      this.resizing.set(false);
+    };
+    handle.addEventListener('pointermove', move);
+    handle.addEventListener('pointerup', stop);
+    handle.addEventListener('pointercancel', stop);
   }
 
   protected onScrolled(index: number): void {
