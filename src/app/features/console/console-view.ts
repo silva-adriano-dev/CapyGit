@@ -65,9 +65,10 @@ export class ConsoleView {
   constructor() {
     effect(() => {
       this.log.entries();
-      queueMicrotask(() =>
-        this.host.nativeElement.scrollTo({ top: this.host.nativeElement.scrollHeight }),
-      );
+      queueMicrotask(() => {
+        const element = this.host.nativeElement;
+        element.scrollTop = element.scrollHeight;
+      });
     });
   }
 }

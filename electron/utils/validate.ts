@@ -79,3 +79,12 @@ export function cloneUrl(value: unknown): string {
   }
   return url;
 }
+
+const MAX_FILE_CONTENT = 2 * 1024 * 1024;
+
+/** Conteúdo de arquivo editado na interface: texto puro, sem limite de linhas mas com teto. */
+export function fileContent(value: unknown): string {
+  if (typeof value !== 'string' || value.length > MAX_FILE_CONTENT)
+    throw new ValidationError('Conteúdo de arquivo inválido');
+  return value;
+}

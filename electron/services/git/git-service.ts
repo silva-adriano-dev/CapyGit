@@ -6,12 +6,14 @@ import type {
   CommitDetail,
   CommitMessage,
   DiffTarget,
+  FileContent,
   RepoInfo,
   RepoRefs,
   RepoState,
   ResetMode,
   StatusResult,
 } from '../../../shared/types';
+import { looksBinary, MAX_FILE_BYTES, readWorkingFile } from '../repo/working-files';
 import { GitError, runGit } from './git-runner';
 import {
   BRANCH_FORMAT,
@@ -169,6 +171,21 @@ export async function readDiff(
   }
   const staged = target.staged ? ['--cached'] : [];
   return runGit(root, ['diff', '--no-color', '-M', ...staged, '--', ...paths]);
+}
+
+/** Conteúdo do arquivo no commit, no index (preparado) ou na working tree. */
+export async function readFileAt(
+  root: string,
+  target: DiffTarget,
+  path: string,
+): Promise<FileContent> {
+  if (target.kind === 'working' && !target.staged) return readWorkingFile(root, path);
+  const spec = target.kind === 'commit' ? `${target.sha}:${path}` : `:${path}`;
+  const size = await runGit(root, ['cat-file', '-s', spec]).then(Number, () => null);
+  if (size === null || Number.isNaN(size)) return { kind: 'missing' };
+  if (size > MAX_FILE_BYTES) return { kind: 'tooLarge', size };
+  const content = await runGit(root, ['cat-file', '-p', spec]);
+  return looksBinary(content) ? { kind: 'binary' } : { kind: 'text', content };
 }
 
 function nullDevice(): string {

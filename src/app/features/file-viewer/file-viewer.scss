@@ -1,0 +1,164 @@
+:host {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  height: 100%;
+  background: var(--capy-bg);
+  container-type: inline-size;
+}
+
+.viewer__header {
+  display: flex;
+  flex: none;
+  gap: 8px;
+  align-items: center;
+  height: 40px;
+  padding: 0 8px 0 6px;
+  background: var(--capy-surface);
+  border-bottom: 1px solid var(--capy-border);
+}
+
+.viewer__file-icon {
+  flex: none;
+  color: var(--capy-text-faint);
+}
+
+.viewer__path {
+  min-width: 48px;
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.viewer__old {
+  color: var(--capy-text-muted);
+  font-weight: 400;
+}
+
+.viewer__source {
+  flex: none;
+
+  @container (width < 760px) {
+    display: none;
+  }
+  color: var(--capy-text-faint);
+  font-size: 11px;
+}
+
+.viewer__stat {
+  flex: none;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.viewer__stat--added {
+  color: var(--capy-success);
+}
+
+.viewer__stat--removed {
+  color: var(--capy-danger);
+}
+
+.viewer__spacer {
+  flex: 1;
+}
+
+.viewer__dirty {
+  flex: none;
+  color: var(--capy-accent);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+// Controle segmentado Diff / Arquivo / Editar.
+.viewer__modes {
+  display: flex;
+  flex: none;
+  padding: 2px;
+  background: var(--capy-bg);
+  border: 1px solid var(--capy-border);
+  border-radius: var(--capy-radius);
+}
+
+.viewer__mode {
+  display: inline-flex;
+  gap: 5px;
+  align-items: center;
+  height: 24px;
+  padding: 0 10px;
+  color: var(--capy-text-muted);
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 500;
+  background: none;
+  border: 0;
+  border-radius: calc(var(--capy-radius) - 2px);
+  cursor: pointer;
+
+  &:hover:not(:disabled) {
+    color: var(--capy-text);
+  }
+
+  &[aria-selected='true'] {
+    color: var(--capy-text);
+    background: var(--capy-surface-3);
+    box-shadow: 0 1px 2px rgb(0 0 0 / 25%);
+  }
+
+  &:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+  }
+}
+
+.viewer__file {
+  flex: 1;
+  overflow: auto;
+  padding: 6px 0;
+  line-height: 18px;
+}
+
+.viewer__line {
+  display: grid;
+  grid-template-columns: 56px 1fr;
+  min-width: max-content;
+}
+
+.viewer__line--changed {
+  background: color-mix(in srgb, var(--capy-success) 12%, transparent);
+  box-shadow: inset 3px 0 0 var(--capy-success);
+}
+
+.viewer__number {
+  padding-right: 12px;
+  color: var(--capy-text-faint);
+  text-align: right;
+  user-select: none;
+}
+
+.viewer__text {
+  padding-right: 16px;
+  white-space: pre;
+}
+
+.viewer__message {
+  margin: 0;
+  padding: 16px;
+  color: var(--capy-text-faint);
+}
+
+.viewer__header .button {
+  flex: none;
+  white-space: nowrap;
+}
+
+.viewer__notice {
+  flex: none;
+  margin: 0;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--capy-border);
+  background: color-mix(in srgb, var(--capy-accent) 12%, transparent);
+  color: var(--capy-text-muted);
+  font-size: 12px;
+}

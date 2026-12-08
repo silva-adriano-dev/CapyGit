@@ -1,10 +1,12 @@
 import { computed, inject, Injectable, signal } from '@angular/core';
+import { parseUnifiedDiff } from '../../../../shared/git/diff';
 import { computeGraph } from '../../../../shared/git/graph';
 import type {
   Commit,
   CommitDetail,
   DiffTarget,
   FileChange,
+  FileContent,
   RecentRepo,
   RepoInfo,
   RepoRefs,
@@ -15,6 +17,12 @@ import { NotificationsStore } from '../notifications/notifications.store';
 
 export const LOG_PAGE_SIZE = 400;
 const REFRESH_DEBOUNCE_MS = 150;
+const OPEN_TABS_KEY = 'capygit.abas';
+
+interface SavedTabs {
+  readonly paths: readonly string[];
+  readonly active: string | null;
+}
 
 export type Selection =
   { readonly kind: 'wip' } | { readonly kind: 'commit'; readonly sha: string };
@@ -34,8 +42,13 @@ export class RepositoryStore {
   private readonly notifications = inject(NotificationsStore);
   /** Descarta respostas que chegam depois de trocar de repositório. */
   private generation = 0;
+  /** Pergunta se pode sair do editor de arquivo quando há edições não salvas. */
+  private leaveGuard: (() => Promise<boolean>) | null = null;
   private refreshTimer: ReturnType<typeof setTimeout> | null = null;
 
+  /** Repositórios abertos em abas, na ordem em que foram abertos. */
+  readonly tabs = signal<readonly RepoInfo[]>([]);
+  /** Repositório da aba ativa; `null` mostra a tela inicial. */
   readonly repo = signal<RepoInfo | null>(null);
   readonly recent = signal<readonly RecentRepo[]>([]);
   readonly commits = signal<readonly Commit[]>([]);
@@ -48,7 +61,11 @@ export class RepositoryStore {
   readonly diff = signal<string | null>(null);
   readonly loading = signal(false);
 
-  readonly graph = computed(() => computeGraph(this.commits()));
+  readonly parsedDiff = computed(() => {
+    const patch = this.diff();
+    return patch === null ? null : parseUnifiedDiff(patch);
+  });
+  readonly graph = computed(() => computeGraph(this.commits(), this.repo()?.headSha));
   readonly changeCount = computed(() => {
     const status = this.status();
     return status ? status.staged.length + status.unstaged.length + status.conflicted.length : 0;
@@ -70,35 +87,99 @@ export class RepositoryStore {
     this.recent.set(await this.api.invoke('repo:recent'));
   }
 
+  /** Abre o repositório numa aba (ou volta para a aba dele, se já estiver aberto). */
   async show(repo: RepoInfo): Promise<void> {
-    const previous = this.repo();
-    if (previous && previous.id !== repo.id)
-      void this.api.invoke('repo:close', { repoId: previous.id });
-    this.generation++;
-    this.repo.set(repo);
-    this.commits.set([]);
-    this.status.set(null);
-    this.refs.set(null);
-    this.selection.set(null);
-    this.detail.set(null);
-    this.clearDiff();
+    this.tabs.update((tabs) =>
+      tabs.some((tab) => tab.id === repo.id)
+        ? tabs.map((tab) => (tab.id === repo.id ? repo : tab))
+        : [...tabs, repo],
+    );
+    await this.activate(repo);
+    void this.loadRecent();
+  }
+
+  async activate(repo: RepoInfo): Promise<void> {
+    if (this.repo()?.id === repo.id) return;
+    if (!(await this.canLeaveEditor())) return;
+    this.resetView(repo);
+    this.saveTabs();
     this.loading.set(true);
     await this.refresh();
     this.loading.set(false);
+  }
+
+  /** Mostra a tela inicial sem fechar as abas, para abrir mais um repositório. */
+  async goHome(): Promise<void> {
+    if (!(await this.canLeaveEditor())) return;
+    this.resetView(null);
+    this.saveTabs();
     void this.loadRecent();
   }
 
   async close(): Promise<void> {
     const repo = this.repo();
-    if (!repo) return;
+    if (repo) await this.closeTab(repo.id);
+  }
+
+  async closeTab(repoId: string): Promise<void> {
+    if (this.repo()?.id === repoId && !(await this.canLeaveEditor())) return;
+    const tabs = this.tabs();
+    const index = tabs.findIndex((tab) => tab.id === repoId);
+    if (index === -1) return;
+    const remaining = tabs.filter((tab) => tab.id !== repoId);
+    this.tabs.set(remaining);
+    void this.api.invoke('repo:close', { repoId });
+    if (this.repo()?.id === repoId) {
+      const neighbor = remaining[Math.min(index, remaining.length - 1)];
+      if (neighbor) await this.activate(neighbor);
+      else await this.goHome();
+    }
+    this.saveTabs();
+  }
+
+  /** Reabre as abas da última sessão; as que não abrem mais (pasta apagada) são ignoradas. */
+  async restoreTabs(): Promise<void> {
+    const saved = readSavedTabs();
+    if (!saved) return;
+    const opened: RepoInfo[] = [];
+    for (const path of saved.paths) {
+      try {
+        const result = await this.api.invoke('repo:openPath', { path });
+        if (result.kind === 'opened') opened.push(result.repo);
+      } catch {
+        // Repositório que sumiu do disco ou da lista de recentes: a aba não volta.
+      }
+    }
+    if (!opened.length) return;
+    this.tabs.set(opened);
+    const active = opened.find((tab) => tab.path === saved.active);
+    if (active) await this.activate(active);
+    else this.saveTabs();
+    void this.loadRecent();
+  }
+
+  private resetView(repo: RepoInfo | null): void {
     this.generation++;
-    await this.api.invoke('repo:close', { repoId: repo.id });
-    this.repo.set(null);
+    this.repo.set(repo);
     this.commits.set([]);
+    this.hasMoreCommits.set(false);
+    this.status.set(null);
+    this.refs.set(null);
     this.selection.set(null);
     this.detail.set(null);
     this.clearDiff();
-    await this.loadRecent();
+  }
+
+  private saveTabs(): void {
+    const saved: SavedTabs = {
+      paths: this.tabs().map((tab) => tab.path),
+      active: this.repo()?.path ?? null,
+    };
+    try {
+      localStorage.setItem(OPEN_TABS_KEY, JSON.stringify(saved));
+    } catch {
+      // Sem armazenamento disponível, as abas só não sobrevivem ao reinício.
+    }
   }
 
   scheduleRefresh(): void {
@@ -121,6 +202,7 @@ export class RepositoryStore {
       ]);
       if (generation !== this.generation) return;
       this.repo.set(info);
+      this.tabs.update((tabs) => tabs.map((tab) => (tab.id === info.id ? info : tab)));
       this.status.set(status);
       this.refs.set(refs);
       this.commits.set(commits);
@@ -153,6 +235,7 @@ export class RepositoryStore {
   }
 
   async select(selection: Selection): Promise<void> {
+    if (!(await this.canLeaveEditor())) return;
     this.selection.set(selection);
     this.detail.set(null);
     this.clearDiff();
@@ -172,6 +255,7 @@ export class RepositoryStore {
   }
 
   async openDiff(request: DiffRequest): Promise<void> {
+    if (!(await this.canLeaveEditor())) return;
     this.diffRequest.set(request);
     this.diff.set(null);
     await this.reloadDiff();
@@ -192,6 +276,30 @@ export class RepositoryStore {
     } catch (error) {
       this.notifications.show('error', errorMessage(error));
     }
+  }
+
+  /** Fecha o visualizador de arquivo e volta para a árvore de commits. */
+  async closeDiff(): Promise<void> {
+    if (await this.canLeaveEditor()) this.clearDiff();
+  }
+
+  /** O editor de arquivo registra aqui a pergunta "descartar edições?"; `null` remove. */
+  setLeaveGuard(guard: (() => Promise<boolean>) | null): void {
+    this.leaveGuard = guard;
+  }
+
+  private canLeaveEditor(): Promise<boolean> {
+    return this.leaveGuard?.() ?? Promise.resolve(true);
+  }
+
+  async readFile(request: DiffRequest): Promise<FileContent> {
+    const repo = this.repo();
+    if (!repo) return { kind: 'missing' };
+    return this.api.invoke('git:fileContent', {
+      repoId: repo.id,
+      target: request.target,
+      path: request.file.path,
+    });
   }
 
   private clearDiff(): void {
@@ -224,4 +332,22 @@ export class RepositoryStore {
       )
     );
   }
+}
+
+function readSavedTabs(): SavedTabs | null {
+  try {
+    const saved: unknown = JSON.parse(localStorage.getItem(OPEN_TABS_KEY) ?? 'null');
+    if (
+      typeof saved === 'object' &&
+      saved !== null &&
+      Array.isArray((saved as SavedTabs).paths) &&
+      (saved as SavedTabs).paths.every((path) => typeof path === 'string')
+    ) {
+      const { paths, active } = saved as SavedTabs;
+      return { paths, active: typeof active === 'string' ? active : null };
+    }
+  } catch {
+    // Valor corrompido: começa sem abas.
+  }
+  return null;
 }

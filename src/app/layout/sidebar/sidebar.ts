@@ -1,16 +1,18 @@
 import { Component, computed, inject, signal } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
 import { CdkContextMenuTrigger, CdkMenu, CdkMenuItem } from '@angular/cdk/menu';
 import type { Branch } from '../../../../shared/types';
 import { GitActions } from '../../core/state/git-actions';
 import { RepositoryStore } from '../../core/state/repository.store';
 import { Icon } from '../../shared/icon/icon';
+import { branchTreeRows } from './branch-tree';
 
 type SectionId = 'local' | 'remote' | 'pull-requests' | 'tags' | 'stashes' | 'submodules';
 
 /** Branches, remotos, tags e stashes do repositório (B1, B3, T2) com filtro (B8). */
 @Component({
   selector: 'app-sidebar',
-  imports: [CdkContextMenuTrigger, CdkMenu, CdkMenuItem, Icon],
+  imports: [CdkContextMenuTrigger, CdkMenu, CdkMenuItem, Icon, NgTemplateOutlet],
   styleUrl: './sidebar.scss',
   template: `
     <div class="sidebar__filter">
@@ -44,25 +46,35 @@ type SectionId = 'local' | 'remote' | 'pull-requests' | 'tags' | 'stashes' | 'su
           <span class="badge">{{ local().length }}</span>
         </button>
         @if (isOpen('local')) {
-          @for (branch of local(); track branch.name) {
-            <button
-              type="button"
-              class="sidebar__item"
-              [class.sidebar__item--current]="branch.isCurrent"
-              [title]="branchTitle(branch)"
-              (dblclick)="!branch.isCurrent && actions.checkout(branch.name, 'local')"
-              [cdkContextMenuTriggerFor]="localMenu"
-              [cdkContextMenuTriggerData]="{ $implicit: branch }"
-            >
-              <app-icon [name]="branch.isCurrent ? 'check' : 'branch'" [size]="13" />
-              <span class="sidebar__name">{{ branch.name }}</span>
-              @if (branch.behind) {
-                <span class="sidebar__sync" title="Atrás do upstream">↓{{ branch.behind }}</span>
-              }
-              @if (branch.ahead) {
-                <span class="sidebar__sync" title="À frente do upstream">↑{{ branch.ahead }}</span>
-              }
-            </button>
+          @for (row of localRows(); track row.kind === 'folder' ? 'd:' + row.path : row.item.name) {
+            @if (row.kind === 'folder') {
+              <ng-container
+                *ngTemplateOutlet="folderRow; context: { $implicit: row, scope: 'local' }"
+              />
+            } @else {
+              @let branch = row.item;
+              <button
+                type="button"
+                class="sidebar__item"
+                [style.--depth]="row.depth"
+                [class.sidebar__item--current]="branch.isCurrent"
+                [title]="branchTitle(branch)"
+                (dblclick)="!branch.isCurrent && actions.checkout(branch.name, 'local')"
+                [cdkContextMenuTriggerFor]="localMenu"
+                [cdkContextMenuTriggerData]="{ $implicit: branch }"
+              >
+                <app-icon [name]="branch.isCurrent ? 'check' : 'branch'" [size]="13" />
+                <span class="sidebar__name">{{ row.label }}</span>
+                @if (branch.behind) {
+                  <span class="sidebar__sync" title="Atrás do upstream">↓{{ branch.behind }}</span>
+                }
+                @if (branch.ahead) {
+                  <span class="sidebar__sync" title="À frente do upstream"
+                    >↑{{ branch.ahead }}</span
+                  >
+                }
+              </button>
+            }
           } @empty {
             <p class="sidebar__empty">{{ emptyText() }}</p>
           }
@@ -89,18 +101,31 @@ type SectionId = 'local' | 'remote' | 'pull-requests' | 'tags' | 'stashes' | 'su
         @if (isOpen('remote')) {
           @for (group of remoteGroups(); track group.name) {
             <div class="sidebar__group" [title]="group.url">{{ group.name }}</div>
-            @for (branch of group.branches; track branch.name) {
-              <button
-                type="button"
-                class="sidebar__item sidebar__item--nested"
-                title="Duplo clique para fazer checkout (cria a branch local com tracking)"
-                (dblclick)="actions.checkout(branch.name, 'remote')"
-                [cdkContextMenuTriggerFor]="remoteMenu"
-                [cdkContextMenuTriggerData]="{ $implicit: branch }"
-              >
-                <app-icon name="branch" [size]="13" />
-                <span class="sidebar__name">{{ branch.name.slice(group.name.length + 1) }}</span>
-              </button>
+            @for (
+              row of group.rows;
+              track row.kind === 'folder' ? 'd:' + row.path : row.item.name
+            ) {
+              @if (row.kind === 'folder') {
+                <ng-container
+                  *ngTemplateOutlet="
+                    folderRow;
+                    context: { $implicit: row, scope: 'remote:' + group.name }
+                  "
+                />
+              } @else {
+                <button
+                  type="button"
+                  class="sidebar__item"
+                  [style.--depth]="row.depth + 1"
+                  [title]="row.item.name + ' — duplo clique para checkout (cria a branch local)'"
+                  (dblclick)="actions.checkout(row.item.name, 'remote')"
+                  [cdkContextMenuTriggerFor]="remoteMenu"
+                  [cdkContextMenuTriggerData]="{ $implicit: row.item }"
+                >
+                  <app-icon name="branch" [size]="13" />
+                  <span class="sidebar__name">{{ row.label }}</span>
+                </button>
+              }
             }
           } @empty {
             <p class="sidebar__empty">
@@ -224,6 +249,31 @@ type SectionId = 'local' | 'remote' | 'pull-requests' | 'tags' | 'stashes' | 'su
       </section>
     </nav>
 
+    <ng-template #folderRow let-folder let-scope="scope">
+      <button
+        type="button"
+        class="sidebar__item sidebar__folder"
+        [style.--depth]="scope === 'local' ? folder.depth : folder.depth + 1"
+        [attr.aria-expanded]="folder.open"
+        [title]="
+          folder.path + '/ — ' + folder.count + (folder.count === 1 ? ' branch' : ' branches')
+        "
+        (click)="toggleFolder(scope, folder.path)"
+      >
+        <app-icon
+          class="sidebar__chevron"
+          [name]="folder.open ? 'chevron-down' : 'chevron-right'"
+          [size]="12"
+        />
+        <app-icon [name]="folder.open ? 'folder-open' : 'folder'" [size]="13" />
+        <span class="sidebar__name">{{ folder.name }}</span>
+        @if (folder.containsCurrent && !folder.open) {
+          <span class="sidebar__current-dot" title="Contém a branch atual"></span>
+        }
+        <span class="sidebar__count">{{ folder.count }}</span>
+      </button>
+    </ng-template>
+
     <ng-template #localMenu let-branch>
       <div class="menu" cdkMenu>
         <button
@@ -342,11 +392,22 @@ export class Sidebar {
     new Set(['local', 'remote', 'tags', 'stashes']),
   );
 
+  /** Pastas de branch abertas, por escopo (`local:feature`, `remote:origin:feature`). */
+  private readonly openFolders = signal<ReadonlySet<string>>(new Set());
+
   private readonly matches = (name: string) =>
     name.toLowerCase().includes(this.filter().trim().toLowerCase());
+  private readonly filtering = computed(() => this.filter().trim() !== '');
 
   protected readonly local = computed(() =>
     this.store.localBranches().filter((branch) => this.matches(branch.name)),
+  );
+  protected readonly localRows = computed(() =>
+    branchTreeRows(this.local(), {
+      nameOf: (branch) => branch.name,
+      isCurrent: (branch) => branch.isCurrent,
+      isOpen: (path) => this.isFolderOpen('local', path),
+    }),
   );
   protected readonly tags = computed(() =>
     (this.store.refs()?.tags ?? []).filter((tag) => this.matches(tag.name)),
@@ -355,13 +416,21 @@ export class Sidebar {
     (this.store.refs()?.stashes ?? []).filter((stash) => this.matches(stash.message)),
   );
   protected readonly remoteGroups = computed(() =>
-    (this.store.refs()?.remotes ?? []).map((remote) => ({
-      name: remote.name,
-      url: remote.fetchUrl,
-      branches: this.store
+    (this.store.refs()?.remotes ?? []).map((remote) => {
+      const branches = this.store
         .remoteBranches()
-        .filter((branch) => branch.remote === remote.name && this.matches(branch.name)),
-    })),
+        .filter((branch) => branch.remote === remote.name && this.matches(branch.name));
+      const scope = `remote:${remote.name}`;
+      return {
+        name: remote.name,
+        url: remote.fetchUrl,
+        branches,
+        rows: branchTreeRows(branches, {
+          nameOf: (branch) => branch.name.slice(remote.name.length + 1),
+          isOpen: (path) => this.isFolderOpen(scope, path),
+        }),
+      };
+    }),
   );
   protected readonly remoteCount = computed(() =>
     this.remoteGroups().reduce((total, group) => total + group.branches.length, 0),
@@ -378,6 +447,20 @@ export class Sidebar {
     this.openSections.update((open) => {
       const next = new Set(open);
       if (!next.delete(id)) next.add(id);
+      return next;
+    });
+  }
+
+  /** Pastas começam fechadas; enquanto há filtro, todas abrem para mostrar o que casou. */
+  private isFolderOpen(scope: string, path: string): boolean {
+    return this.filtering() || this.openFolders().has(`${scope}:${path}`);
+  }
+
+  protected toggleFolder(scope: string, path: string): void {
+    const key = `${scope}:${path}`;
+    this.openFolders.update((open) => {
+      const next = new Set(open);
+      if (!next.delete(key)) next.add(key);
       return next;
     });
   }

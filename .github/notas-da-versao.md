@@ -7,6 +7,8 @@
 | **Linux** (Debian/Ubuntu/Pop!_OS) | `CapyGit-*-linux-amd64.deb`        | `sudo apt install ./CapyGit-*-linux-amd64.deb`                                   |
 | **Linux** (qualquer distribuição) | `CapyGit-*-linux-x86_64.AppImage`  | `chmod +x CapyGit-*.AppImage` e execute.                                         |
 
+A partir da 0.2.0 o CapyGit instalado se atualiza sozinho: a versão nova é baixada em segundo plano e um botão na barra de status reinicia o app já atualizado. A versão portátil do Windows continua sendo atualizada manualmente.
+
 **Requisito:** Git 2.30 ou mais novo instalado no sistema.
 
 > Os executáveis não são assinados digitalmente. No Windows, se aparecer o aviso do SmartScreen, clique em **Mais informações → Executar assim mesmo**.

@@ -14,6 +14,10 @@ const REPO: RepoInfo = {
   state: 'clean',
 };
 
+function repoAt(path: string): RepoInfo {
+  return { ...REPO, id: path, path, name: path.slice(1) };
+}
+
 const EMPTY_STATUS = {
   branch: 'main',
   ahead: 0,
@@ -39,7 +43,11 @@ function commits(count: number, offset = 0) {
 function setup(logPages: (skip: number) => ReturnType<typeof commits>) {
   const fake = fakeApi({
     'repo:recent': () => [],
-    'repo:info': () => REPO,
+    'repo:info': (request: { repoId: string }) => repoAt(request.repoId),
+    'repo:openPath': (request: { path: string }) =>
+      request.path === '/sumiu'
+        ? Promise.reject(new Error('não existe'))
+        : { kind: 'opened', repo: repoAt(request.path) },
     'git:status': () => EMPTY_STATUS,
     'git:refs': () => EMPTY_REFS,
     'git:log': (request: { skip: number }) => logPages(request.skip),
@@ -89,5 +97,54 @@ describe('RepositoryStore', () => {
     await store.refresh();
 
     expect(store.selection()).toBeNull();
+  });
+
+  describe('abas', () => {
+    beforeEach(() => localStorage.clear());
+
+    it('cada repositório aberto ganha uma aba e o último fica ativo', async () => {
+      const { store } = setup(() => commits(1));
+      await store.show(repoAt('/a'));
+      await store.show(repoAt('/b'));
+      await store.show(repoAt('/a'));
+
+      expect(store.tabs().map((tab) => tab.name)).toEqual(['a', 'b']);
+      expect(store.repo()?.name).toBe('a');
+    });
+
+    it('fechar a aba ativa passa para a vizinha e fechar a última volta ao início', async () => {
+      const { store, fake } = setup(() => commits(1));
+      await store.show(repoAt('/a'));
+      await store.show(repoAt('/b'));
+
+      await store.closeTab('/b');
+      expect(store.repo()?.name).toBe('a');
+      expect(fake.calls.some((call) => call.channel === 'repo:close')).toBe(true);
+
+      await store.closeTab('/a');
+      expect(store.repo()).toBeNull();
+      expect(store.tabs()).toEqual([]);
+    });
+
+    it('o "+" mostra o início sem fechar as abas', async () => {
+      const { store } = setup(() => commits(1));
+      await store.show(repoAt('/a'));
+      await store.goHome();
+
+      expect(store.repo()).toBeNull();
+      expect(store.tabs()).toHaveLength(1);
+    });
+
+    it('reabre as abas da sessão anterior, ignorando as que não existem mais', async () => {
+      localStorage.setItem(
+        'capygit.abas',
+        JSON.stringify({ paths: ['/a', '/sumiu', '/b'], active: '/b' }),
+      );
+      const { store } = setup(() => commits(1));
+      await store.restoreTabs();
+
+      expect(store.tabs().map((tab) => tab.name)).toEqual(['a', 'b']);
+      expect(store.repo()?.name).toBe('b');
+    });
   });
 });

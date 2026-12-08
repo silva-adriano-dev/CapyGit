@@ -24,6 +24,12 @@ git push --follow-tags
 
 A tag `vX.Y.Z` dispara o workflow [Release](.github/workflows/release.yml), que testa, compila os instaladores de Linux e Windows e publica a release com os arquivos. Para gerar localmente: `npm run dist`.
 
+## Atualização automática
+
+O CapyGit instalado (instalador do Windows, AppImage ou `.deb`) procura versões novas nos releases do GitHub ao abrir e a cada 6 horas. A versão nova é baixada em segundo plano; um botão na barra de status reinicia o app já atualizado (ou ela é instalada ao fechar). Clicar na versão, no canto da barra de status, procura atualizações na hora. A versão portátil do Windows não se atualiza sozinha.
+
+Para isso o release precisa dos arquivos `latest.yml`, `latest-linux.yml` e `*.blockmap`, que o workflow já publica junto com os instaladores.
+
 ## Requisitos
 
 - Node.js 24+ e npm 11+

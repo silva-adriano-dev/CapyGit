@@ -1,5 +1,6 @@
 import { Component, inject } from '@angular/core';
 import { RepositoryStore } from '../../core/state/repository.store';
+import { FileViewer } from '../../features/file-viewer/file-viewer';
 import { CommitGraph } from '../../features/graph/commit-graph';
 import { Welcome } from '../../features/welcome/welcome';
 import { BottomPanel } from '../bottom-panel/bottom-panel';
@@ -18,6 +19,7 @@ import { Toolbar } from '../toolbar/toolbar';
     BottomPanel,
     CommitGraph,
     DetailsPanel,
+    FileViewer,
     Notifications,
     ResizeHandle,
     Sidebar,
@@ -40,7 +42,11 @@ import { Toolbar } from '../toolbar/toolbar';
       />
       <main class="shell__center">
         @if (store.repo()) {
-          <app-commit-graph />
+          <!-- A árvore continua montada por baixo para manter a rolagem ao fechar o arquivo. -->
+          <app-commit-graph [class.shell__hidden]="store.diffRequest()" />
+          @if (store.diffRequest()) {
+            <app-file-viewer />
+          }
         } @else {
           <app-welcome />
         }

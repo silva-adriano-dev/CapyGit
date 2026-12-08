@@ -66,6 +66,37 @@
   }
 }
 
+.status-bar__update {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  height: 20px;
+  padding: 0 6px;
+  color: inherit;
+  font: inherit;
+  white-space: nowrap;
+  background: none;
+  border: 0;
+  border-radius: 4px;
+  cursor: pointer;
+
+  &:hover {
+    color: var(--capy-text);
+    background: color-mix(in srgb, var(--capy-text) 8%, transparent);
+  }
+}
+
+.status-bar__update--ready {
+  color: var(--capy-bg);
+  font-weight: 600;
+  background: var(--capy-accent);
+
+  &:hover {
+    color: var(--capy-bg);
+    background: color-mix(in srgb, var(--capy-accent) 85%, white);
+  }
+}
+
 @keyframes spin {
   to {
     transform: rotate(360deg);

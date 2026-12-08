@@ -1,6 +1,7 @@
 import * as git from '../services/git/git-service';
 import type { RepoQueue } from '../services/git/repo-queue';
 import type { RepoRegistry } from '../services/repo/repo-registry';
+import { writeWorkingFile } from '../services/repo/working-files';
 import * as validate from '../utils/validate';
 import { emit, progressReporter } from './emit';
 import { handle } from './handle';
@@ -62,6 +63,27 @@ export function registerGitIpc({ registry, queue }: GitIpcDependencies): void {
       );
     }
     throw new validate.ValidationError('Alvo de diff inválido');
+  });
+
+  handle('git:fileContent', async (r) => {
+    const root = registry.require(r?.repoId);
+    const path = validate.relativePath(r?.path);
+    const target = r?.target;
+    if (target?.kind === 'commit')
+      return git.readFileAt(root, { kind: 'commit', sha: validate.sha(target.sha) }, path);
+    if (target?.kind === 'working')
+      return git.readFileAt(
+        root,
+        { kind: 'working', staged: target.staged === true, untracked: target.untracked === true },
+        path,
+      );
+    throw new validate.ValidationError('Origem do arquivo inválida');
+  });
+
+  handle('repo:writeFile', async (r) => {
+    const path = validate.relativePath(r?.path);
+    const content = validate.fileContent(r?.content);
+    await write(r?.repoId, (root) => writeWorkingFile(root, path, content));
   });
 
   handle('git:stage', (r) =>

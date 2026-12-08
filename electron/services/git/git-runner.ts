@@ -23,15 +23,21 @@ type CommandListener = (entry: CommandLogEntry) => void;
 
 let commandListener: CommandListener | null = null;
 let nextCommandId = 1;
+let extraEnvironment: NodeJS.ProcessEnv = {};
 
 /** Cada comando executado é relatado ao console da interface (X3). */
 export function onGitCommand(listener: CommandListener): void {
   commandListener = listener;
 }
 
+/** Variáveis extras para todo comando, como o GIT_ASKPASS que pergunta credenciais ao app. */
+export function setGitEnvironment(environment: NodeJS.ProcessEnv): void {
+  extraEnvironment = environment;
+}
+
 /**
- * Executa o Git com argumentos em array (nunca via shell). Sem terminal, credenciais que
- * pediriam senha falham na hora em vez de travar esperando entrada.
+ * Executa o Git com argumentos em array (nunca via shell). Sem terminal: credenciais são
+ * perguntadas pela interface (GIT_ASKPASS) ou a operação falha, nunca trava esperando entrada.
  */
 export function runGit(
   cwd: string,
@@ -83,6 +89,7 @@ export function runGit(
 function gitEnvironment(): NodeJS.ProcessEnv {
   return {
     ...process.env,
+    ...extraEnvironment,
     GIT_TERMINAL_PROMPT: '0',
     // Leituras como `status` não disputam o index.lock com o terminal do usuário.
     GIT_OPTIONAL_LOCKS: '0',

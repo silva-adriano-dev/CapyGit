@@ -162,4 +162,35 @@ describe('git-service com repositório real', () => {
     expect(git.repositoryNameFromUrl('https://github.com/dono/projeto.git')).toBe('projeto');
     expect(git.repositoryNameFromUrl('git@gitlab.com:grupo/sub/app.git')).toBe('app');
   });
+
+  it('lê o arquivo no commit, no index e na working tree', async () => {
+    await commitFile('a.txt', 'v1\n', 'inicial');
+    const first = (await sh('rev-parse', 'HEAD')).trim();
+    writeFileSync(join(root, 'a.txt'), 'v2\n');
+    await sh('add', 'a.txt');
+    writeFileSync(join(root, 'a.txt'), 'v3\n');
+
+    expect(await git.readFileAt(root, { kind: 'commit', sha: first }, 'a.txt')).toEqual({
+      kind: 'text',
+      content: 'v1\n',
+    });
+    const index = { kind: 'working', staged: true, untracked: false } as const;
+    expect(await git.readFileAt(root, index, 'a.txt')).toEqual({ kind: 'text', content: 'v2\n' });
+    const working = { kind: 'working', staged: false, untracked: false } as const;
+    expect(await git.readFileAt(root, working, 'a.txt')).toEqual({ kind: 'text', content: 'v3\n' });
+    expect(await git.readFileAt(root, { kind: 'commit', sha: first }, 'nao-existe.txt')).toEqual({
+      kind: 'missing',
+    });
+  });
+
+  it('reconhece arquivo binário', async () => {
+    writeFileSync(join(root, 'img.bin'), Buffer.from([0x89, 0x50, 0x00, 0x01]));
+    await sh('add', 'img.bin');
+    await sh('commit', '-q', '-m', 'binário');
+    const head = (await sh('rev-parse', 'HEAD')).trim();
+
+    expect(await git.readFileAt(root, { kind: 'commit', sha: head }, 'img.bin')).toEqual({
+      kind: 'binary',
+    });
+  });
 });

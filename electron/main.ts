@@ -1,13 +1,19 @@
 import { app, BrowserWindow, shell } from 'electron';
-import { join } from 'node:path';
+import { autoUpdater } from 'electron-updater';
+import { join, sep } from 'node:path';
 import { registerAppIpc } from './ipc/app.ipc';
+import { registerAskpassIpc } from './ipc/askpass.ipc';
 import { emit } from './ipc/emit';
 import { registerGitIpc } from './ipc/git.ipc';
 import { registerRepoIpc } from './ipc/repo.ipc';
-import { onGitCommand } from './services/git/git-runner';
+import { registerUpdateIpc } from './ipc/update.ipc';
+import { AskpassBroker } from './services/askpass/askpass-broker';
+import { AskpassServer } from './services/askpass/askpass-server';
+import { onGitCommand, setGitEnvironment } from './services/git/git-runner';
 import { RepoQueue } from './services/git/repo-queue';
 import { RecentRepos } from './services/repo/recent-repos';
 import { RepoRegistry } from './services/repo/repo-registry';
+import { UpdateService } from './services/update/update-service';
 import { APP_ORIGIN, registerAppScheme, serveAngularBuild } from './utils/app-protocol';
 import { isTrustedSender, trustDevServer } from './utils/trusted-sender';
 
@@ -16,6 +22,11 @@ const RENDERER_DIR = join(__dirname, '..', '..', 'dist', 'capygit', 'browser');
 const WINDOW_ICON = 'icon-512.png';
 const PRELOAD_PATH = join(__dirname, 'preload.js');
 const PROJECT_ROOT = join(__dirname, '..', '..');
+// O helper roda como Node puro, fora do Electron, então precisa estar fora do app.asar.
+const ASKPASS_HELPER = join(__dirname, 'askpass-helper.js').replace(
+  `app.asar${sep}`,
+  `app.asar.unpacked${sep}`,
+);
 
 const devServerUrl = process.argv
   .find((argument) => argument.startsWith(DEV_SERVER_FLAG))
@@ -69,7 +80,31 @@ void app.whenReady().then(() => {
   onGitCommand((entry) => emit('git:command', entry));
   app.on('before-quit', () => void registry.closeAll());
 
+  const askpass = new AskpassBroker((request) => {
+    const window = BrowserWindow.getAllWindows()[0];
+    if (!window) return false;
+    window.webContents.send('askpass:request', request);
+    return true;
+  });
+  const askpassServer = new AskpassServer(ASKPASS_HELPER, (prompt) => askpass.ask(prompt));
+  void askpassServer.start().then(() => setGitEnvironment(askpassServer.env()));
+  app.on('will-quit', () => void askpassServer.stop());
+
+  const updates = new UpdateService(
+    autoUpdater,
+    {
+      packaged: app.isPackaged,
+      platform: process.platform,
+      portable: !!process.env['PORTABLE_EXECUTABLE_DIR'],
+    },
+    (state) => emit('update:state', state),
+  );
+  updates.start();
+  app.on('will-quit', () => updates.stop());
+
   registerAppIpc();
+  registerUpdateIpc(updates);
+  registerAskpassIpc(askpass);
   registerRepoIpc({ registry, recent });
   registerGitIpc({ registry, queue: new RepoQueue() });
   createMainWindow();

@@ -2,7 +2,6 @@ import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@a
 import type { FileChange } from '../../../../shared/types';
 import { GitActions } from '../../core/state/git-actions';
 import { RepositoryStore } from '../../core/state/repository.store';
-import { BottomPanelStore } from '../../layout/bottom-panel/bottom-panel.store';
 import { FileList } from '../../shared/file-list/file-list';
 import { Icon } from '../../shared/icon/icon';
 
@@ -160,7 +159,6 @@ const SUMMARY_SOFT_LIMIT = 72;
 })
 export class Staging {
   private readonly store = inject(RepositoryStore);
-  private readonly bottomPanel = inject(BottomPanelStore);
   protected readonly actions = inject(GitActions);
 
   protected readonly summaryLimit = SUMMARY_SOFT_LIMIT;
@@ -188,7 +186,6 @@ export class Staging {
   });
 
   protected openDiff(file: FileChange, staged: boolean): void {
-    this.bottomPanel.show('diff');
     void this.store.openDiff({
       target: { kind: 'working', staged, untracked: file.status === 'untracked' },
       file,

@@ -48,6 +48,8 @@ jobs:
             release/*.AppImage
             release/*.deb
             release/*.exe
+            release/*.blockmap
+            release/latest*.yml
           if-no-files-found: error
 
   publicar:

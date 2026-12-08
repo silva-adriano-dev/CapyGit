@@ -27,7 +27,34 @@ describe('computeGraph', () => {
     const rows = computeGraph([c('f', 'a'), c('m', 'a'), c('a')]);
 
     expect(rows.map((row) => row.column)).toEqual([0, 1, 0]);
+    expect(rows[1]).toMatchObject({ out: [0], through: [0] });
+    expect(rows[2].into).toEqual([0]);
+  });
+
+  it('reserva a coluna 0 para o HEAD mesmo com commits mais novos em outras branches', () => {
+    const rows = computeGraph([c('f', 'a'), c('m', 'a'), c('a')], 'm');
+
+    expect(rows.map((row) => row.column)).toEqual([1, 0, 0]);
+    expect(rows[0].out).toEqual([1]);
     expect(rows[2].into).toEqual([0, 1]);
+  });
+
+  it('não desenha a coluna reservada do HEAD acima dele, a não ser que uma branch desague nela', () => {
+    const rows = computeGraph([c('f', 'a'), c('g', 'm'), c('m', 'a'), c('a')], 'm');
+
+    expect(rows[0]).toMatchObject({ column: 1, headPending: true, through: [] });
+    expect(rows[1]).toMatchObject({ column: 2, out: [0], headPending: true });
+    expect(rows[2]).toMatchObject({ column: 0, into: [0], headPending: false });
+  });
+
+  it('ramos diferentes ganham cores diferentes mesmo reaproveitando a mesma coluna', () => {
+    // f sai de m, que é merge de b com x: f e x passam pela coluna 1 em momentos diferentes
+    const rows = computeGraph([c('f', 'm'), c('m', 'b', 'x'), c('x', 'b'), c('b')], 'm');
+
+    expect(rows[0].column).toBe(1);
+    expect(rows[2].column).toBe(1);
+    expect(rows[0].color).not.toBe(rows[2].color);
+    expect(rows[1].color).toBe(rows[3].color);
   });
 
   it('reaproveita lanes liberadas em vez de crescer para a direita', () => {

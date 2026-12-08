@@ -7,7 +7,13 @@ files:
   - dist-electron/**
   - package.json
 asar: true
-publish: null
+asarUnpack:
+  - dist-electron/electron/askpass-helper.js
+publish:
+  provider: github
+  owner: silva-adriano-dev
+  repo: CapyGit
+  releaseType: release
 linux:
   target: [AppImage, deb]
   category: Development

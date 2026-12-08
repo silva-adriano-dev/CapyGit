@@ -53,6 +53,8 @@ html {
   --capy-lane-4: #4fd19a;
   --capy-lane-5: #f26d8f;
   --capy-lane-6: #e7cf5b;
+  --capy-lane-7: #5b9cf0;
+  --capy-lane-8: #e57f4a;
 
   --capy-radius: 6px;
   --capy-radius-lg: 10px;
@@ -418,6 +420,24 @@ textarea.field__input {
 
 .ref-chip--tag {
   color: var(--capy-lane-6);
+}
+
+// No gráfico, as etiquetas assumem a cor da coluna da branch.
+.graph__row .ref-chip {
+  height: 20px;
+  color: var(--capy-text);
+  background: color-mix(in srgb, var(--row-lane) 22%, var(--capy-bg));
+  border-color: var(--row-lane);
+}
+
+.graph__row .ref-chip--head {
+  color: #11151a;
+  background: var(--row-lane);
+}
+
+.graph__row .ref-chip--tag {
+  color: var(--capy-text);
+  border-style: dashed;
 }
 
 // Listas de arquivos

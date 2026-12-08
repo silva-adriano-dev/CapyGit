@@ -28,7 +28,7 @@
 
 .graph__row {
   align-items: center;
-  height: 28px;
+  height: 34px;
   cursor: default;
 
   > * {
@@ -36,18 +36,33 @@
   }
 
   &:hover {
-    background: var(--capy-hover);
+    background: color-mix(in srgb, var(--row-lane) 7%, transparent);
   }
 }
 
 .graph__row--selected,
 .graph__row--selected:hover {
-  background: var(--capy-accent-soft);
-  box-shadow: inset 2px 0 0 var(--capy-accent);
+  background: color-mix(in srgb, var(--row-lane) 18%, transparent);
+  box-shadow: inset 3px 0 0 var(--row-lane);
 }
 
 .graph__refs {
+  align-items: center;
   padding: 0 10px;
+}
+
+// A linha da etiqueta continua até a borda da coluna e encontra o traço que vai até o nó.
+.graph__refs--linked {
+  padding-right: 0;
+
+  &::after {
+    flex: 1 0 6px;
+    height: 2px;
+    margin-left: 2px;
+    content: '';
+    background: var(--row-lane);
+    opacity: 0.85;
+  }
 }
 
 .graph__message,

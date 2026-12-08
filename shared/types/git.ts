@@ -108,6 +108,14 @@ export type DiffTarget =
   | { readonly kind: 'commit'; readonly sha: string }
   | { readonly kind: 'working'; readonly staged: boolean; readonly untracked: boolean };
 
+/** Conteúdo de um arquivo numa versão: commit, index ou working tree. */
+export type FileContent =
+  | { readonly kind: 'text'; readonly content: string }
+  | { readonly kind: 'binary' }
+  | { readonly kind: 'tooLarge'; readonly size: number }
+  /** O arquivo não existe nessa versão (foi apagado ou ainda não tinha sido criado). */
+  | { readonly kind: 'missing' };
+
 export interface RecentRepo {
   readonly path: string;
   readonly name: string;

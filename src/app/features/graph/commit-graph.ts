@@ -18,7 +18,7 @@ import {
 } from '../../shared/format/format';
 import { Icon } from '../../shared/icon/icon';
 import { GraphCell } from './graph-cell';
-import { graphWidth, ROW_HEIGHT } from './graph-geometry';
+import { graphWidth, laneColor, ROW_HEIGHT } from './graph-geometry';
 import { RefChips } from './ref-chips';
 
 type GraphItem =
@@ -83,10 +83,24 @@ const LOAD_MORE_THRESHOLD = 80;
         (keydown.enter)="select(item)"
         [cdkContextMenuTriggerFor]="item.kind === 'commit' ? commitMenu : null"
         [cdkContextMenuTriggerData]="item.kind === 'commit' ? { $implicit: item.commit } : {}"
+        [style.--row-lane]="laneOf(item)"
       >
         @if (item.kind === 'commit') {
-          <app-ref-chips class="graph__refs" [refs]="item.commit.refs" [sha]="item.commit.sha" />
-          <app-graph-cell [row]="item.row" [width]="graphColumnWidth()" />
+          @let hasRefs = hasVisibleRefs(item.commit);
+          <app-ref-chips
+            class="graph__refs"
+            [class.graph__refs--linked]="hasRefs"
+            [refs]="item.commit.refs"
+            [sha]="item.commit.sha"
+          />
+          <app-graph-cell
+            [row]="item.row"
+            [width]="graphColumnWidth()"
+            [initials]="initials(item.commit.authorName)"
+            [avatarColor]="avatarColor(item.commit.authorEmail)"
+            [hasRefs]="hasRefs"
+            [headLink]="store.changeCount() > 0"
+          />
           <span class="graph__message" [title]="item.commit.subject">{{
             item.commit.subject
           }}</span>
@@ -107,7 +121,8 @@ const LOAD_MORE_THRESHOLD = 80;
           <app-graph-cell
             [width]="graphColumnWidth()"
             [wipColumn]="wipColumn()"
-            [wipLinksDown]="headIsFirst()"
+            [wipColor]="wipColor()"
+            [wipLinksDown]="headIndex() >= 0"
           />
           <span class="graph__message graph__message--wip">
             <app-icon name="file" [size]="13" />
@@ -215,15 +230,13 @@ export class CommitGraph {
   protected readonly avatarColor = avatarColor;
   protected readonly shortSha = shortSha;
 
-  private readonly headIndex = computed(() => {
+  protected readonly headIndex = computed(() => {
     const head = this.store.repo()?.headSha;
     return head ? this.store.commits().findIndex((commit) => commit.sha === head) : -1;
   });
-  protected readonly headIsFirst = computed(() => this.headIndex() === 0);
-  protected readonly wipColumn = computed(() => {
-    const index = this.headIndex();
-    return index >= 0 ? this.store.graph()[index].column : 0;
-  });
+  private readonly headRow = computed(() => this.store.graph()[this.headIndex()]);
+  protected readonly wipColumn = computed(() => this.headRow()?.column ?? 0);
+  protected readonly wipColor = computed(() => this.headRow()?.color ?? 0);
 
   protected readonly items = computed<GraphItem[]>(() => {
     const rows = this.store.graph();
@@ -240,6 +253,14 @@ export class CommitGraph {
     const lanes = this.store.graph().reduce((max, row) => Math.max(max, row.width), 1);
     return Math.min(MAX_GRAPH_WIDTH, Math.max(MIN_GRAPH_WIDTH, graphWidth(lanes)));
   });
+
+  protected laneOf(item: GraphItem): string {
+    return laneColor(item.kind === 'commit' ? item.row.color : this.wipColor());
+  }
+
+  protected hasVisibleRefs(commit: Commit): boolean {
+    return commit.refs.some((ref) => ref.type !== 'head');
+  }
 
   protected trackItem(_index: number, item: GraphItem): string {
     return item.key;

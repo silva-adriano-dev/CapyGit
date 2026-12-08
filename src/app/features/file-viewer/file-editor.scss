@@ -1,0 +1,35 @@
+:host {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  background: var(--capy-bg);
+}
+
+.editor__gutter {
+  flex: none;
+  min-width: 48px;
+  padding: 8px 10px 8px 8px;
+  overflow: hidden;
+  color: var(--capy-text-faint);
+  line-height: 18px;
+  text-align: right;
+  background: var(--capy-surface);
+  border-right: 1px solid var(--capy-border);
+  user-select: none;
+}
+
+.editor__text {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  padding: 8px 12px;
+  color: var(--capy-text);
+  font-size: inherit;
+  line-height: 18px;
+  white-space: pre;
+  tab-size: 4;
+  background: transparent;
+  border: 0;
+  outline: none;
+  resize: none;
+}

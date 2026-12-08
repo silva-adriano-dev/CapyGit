@@ -1,5 +1,9 @@
 import {
   Archive,
+  ArrowLeft,
+  Eye,
+  Pencil,
+  Save,
   Check,
   Copy,
   ExternalLink,
@@ -17,6 +21,7 @@ import {
   Cloud,
   Download,
   FileDiff,
+  Folder,
   FolderGit2,
   FolderOpen,
   FolderPlus,
@@ -46,6 +51,10 @@ import {
 /** Só os ícones listados aqui entram no bundle. */
 export const ICONS = {
   archive: Archive,
+  back: ArrowLeft,
+  eye: Eye,
+  pencil: Pencil,
+  save: Save,
   'archive-restore': ArchiveRestore,
   'arrow-down': ArrowDownToLine,
   'arrow-up': ArrowUpFromLine,
@@ -54,6 +63,7 @@ export const ICONS = {
   cloud: Cloud,
   download: Download,
   'file-diff': FileDiff,
+  folder: Folder,
   'folder-git': FolderGit2,
   'folder-open': FolderOpen,
   'folder-plus': FolderPlus,

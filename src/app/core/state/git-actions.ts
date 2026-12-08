@@ -94,6 +94,10 @@ export class GitActions {
 
   // Working tree
 
+  saveFile(path: string, content: string): Promise<boolean> {
+    return this.write('Salvando', 'repo:writeFile', { path, content }, `${path} salvo`);
+  }
+
   stage(files: readonly FileChange[]): Promise<boolean> {
     return this.write('Preparando', 'git:stage', { paths: files.map((file) => file.path) });
   }

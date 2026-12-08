@@ -1,4 +1,5 @@
 import type { AppInfo } from './app-info';
+import type { UpdateState } from './update';
 import type {
   CheckoutKind,
   CommandLogEntry,
@@ -6,6 +7,7 @@ import type {
   CommitDetail,
   CommitMessage,
   DiffTarget,
+  FileContent,
   OpenRepoResult,
   OperationProgress,
   RecentRepo,
@@ -25,6 +27,13 @@ interface RepoRequest {
  */
 export interface IpcContract {
   'app:info': { request: void; response: AppInfo };
+  'update:state': { request: void; response: UpdateState };
+  /** Procura uma versão nova no GitHub; se houver, já começa a baixar. */
+  'update:check': { request: void; response: void };
+  /** Fecha o app e instala a versão baixada. */
+  'update:install': { request: void; response: void };
+  /** Resposta ao `askpass:request`; `null` cancela e a operação do Git falha. */
+  'askpass:answer': { request: { id: string; answer: string | null }; response: void };
 
   'repo:open': { request: void; response: OpenRepoResult };
   'repo:openPath': { request: { path: string }; response: OpenRepoResult };
@@ -45,6 +54,12 @@ export interface IpcContract {
     response: string;
   };
   'git:lastCommitMessage': { request: RepoRequest; response: CommitMessage };
+  'git:fileContent': {
+    request: RepoRequest & { target: DiffTarget; path: string };
+    response: FileContent;
+  };
+  /** Grava um arquivo da working tree editado na interface. */
+  'repo:writeFile': { request: RepoRequest & { path: string; content: string }; response: void };
 
   'git:stage': { request: RepoRequest & { paths: string[] }; response: void };
   'git:unstage': { request: RepoRequest & { paths: string[] }; response: void };
@@ -80,10 +95,21 @@ export interface IpcContract {
 }
 
 /** Eventos main → renderer. */
+/** Pedido de credencial do Git (usuário, senha ou token) repassado à interface. */
+export interface AskpassRequest {
+  readonly id: string;
+  /** Texto que o Git mostraria no terminal, como "Password for 'https://user@github.com': ". */
+  readonly prompt: string;
+  /** Esconde o que é digitado (senha, token, passphrase). */
+  readonly secret: boolean;
+}
+
 export interface IpcEvents {
+  'askpass:request': AskpassRequest;
   'repo:changed': { repoId: string };
   'git:command': CommandLogEntry;
   'op:progress': OperationProgress;
+  'update:state': UpdateState;
 }
 
 export type IpcChannel = keyof IpcContract;
@@ -101,6 +127,10 @@ export interface CapyGitApi {
 
 const channels: Record<IpcChannel, true> = {
   'app:info': true,
+  'update:state': true,
+  'update:check': true,
+  'update:install': true,
+  'askpass:answer': true,
   'repo:open': true,
   'repo:openPath': true,
   'repo:init': true,
@@ -116,6 +146,8 @@ const channels: Record<IpcChannel, true> = {
   'git:commitDetail': true,
   'git:diff': true,
   'git:lastCommitMessage': true,
+  'git:fileContent': true,
+  'repo:writeFile': true,
   'git:stage': true,
   'git:unstage': true,
   'git:discard': true,
@@ -138,9 +170,11 @@ const channels: Record<IpcChannel, true> = {
 };
 
 const events: Record<IpcEvent, true> = {
+  'askpass:request': true,
   'repo:changed': true,
   'git:command': true,
   'op:progress': true,
+  'update:state': true,
 };
 
 /** O `Record` acima obriga a listar todo canal do contrato: esquecer um quebra a compilação. */

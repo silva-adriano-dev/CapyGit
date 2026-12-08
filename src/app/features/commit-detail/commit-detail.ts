@@ -2,7 +2,6 @@ import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/c
 import type { CommitDetail as Detail, FileChange } from '../../../../shared/types';
 import { GitActions } from '../../core/state/git-actions';
 import { RepositoryStore } from '../../core/state/repository.store';
-import { BottomPanelStore } from '../../layout/bottom-panel/bottom-panel.store';
 import { FileList } from '../../shared/file-list/file-list';
 import { absoluteDate, avatarColor, initials, shortSha } from '../../shared/format/format';
 import { Icon } from '../../shared/icon/icon';
@@ -85,7 +84,6 @@ import { Icon } from '../../shared/icon/icon';
 })
 export class CommitDetail {
   private readonly store = inject(RepositoryStore);
-  private readonly bottomPanel = inject(BottomPanelStore);
   protected readonly actions = inject(GitActions);
 
   protected readonly detail = this.store.detail;
@@ -104,7 +102,6 @@ export class CommitDetail {
   }
 
   protected openDiff(commit: Detail, file: FileChange): void {
-    this.bottomPanel.show('diff');
     void this.store.openDiff({ target: { kind: 'commit', sha: commit.sha }, file });
   }
 }

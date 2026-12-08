@@ -10,6 +10,8 @@ export interface PromptDialogData {
   readonly hint?: string;
   /** Campo opcional: aceita confirmar vazio. */
   readonly optional?: boolean;
+  /** Senha ou token: esconde o que é digitado e não remove espaços. */
+  readonly secret?: boolean;
 }
 
 @Component({
@@ -21,6 +23,7 @@ export interface PromptDialogData {
         <span class="field__label">{{ data.label }}</span>
         <input
           class="field__input"
+          [type]="data.secret ? 'password' : 'text'"
           [placeholder]="data.placeholder ?? ''"
           [value]="value()"
           (input)="value.set($any($event.target).value)"
@@ -52,6 +55,6 @@ export class PromptDialog {
 
   protected confirm(event: Event): void {
     event.preventDefault();
-    if (this.canConfirm()) this.ref.close(this.value().trim());
+    if (this.canConfirm()) this.ref.close(this.data.secret ? this.value() : this.value().trim());
   }
 }

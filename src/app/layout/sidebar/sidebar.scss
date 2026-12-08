@@ -65,13 +65,36 @@
 }
 
 .sidebar__item {
+  --depth: 0;
+
   height: 24px;
-  padding-left: 26px;
+  padding-left: calc(26px + var(--depth) * 14px);
   color: var(--capy-text);
 }
 
-.sidebar__item--nested {
-  padding-left: 36px;
+// A seta da pasta fica na mesma coluna do ícone das branches do nível de cima.
+.sidebar__folder {
+  gap: 5px;
+  padding-left: calc(10px + var(--depth) * 14px);
+  color: var(--capy-text-muted);
+
+  .icon:not(.sidebar__chevron) {
+    color: var(--capy-text-faint);
+  }
+}
+
+.sidebar__count {
+  color: var(--capy-text-faint);
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.sidebar__current-dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  background: var(--capy-accent);
+  border-radius: 50%;
 }
 
 .sidebar__item--current {

@@ -3,7 +3,6 @@ import { CommandLogStore } from '../../core/command-log/command-log.store';
 import { RepositoryStore } from '../../core/state/repository.store';
 import { ConflictsView } from '../../features/conflicts/conflicts-view';
 import { ConsoleView } from '../../features/console/console-view';
-import { DiffView } from '../../features/diff/diff-view';
 import { Icon } from '../../shared/icon/icon';
 import { IconName } from '../../shared/icon/icons';
 import { BottomPanelStore, BottomTabId } from './bottom-panel.store';
@@ -15,7 +14,6 @@ interface BottomTab {
 }
 
 const TABS: readonly BottomTab[] = [
-  { id: 'diff', label: 'Diff', icon: 'file-diff' },
   { id: 'conflicts', label: 'Conflitos', icon: 'merge' },
   { id: 'history', label: 'Histórico do arquivo', icon: 'history' },
   { id: 'console', label: 'Console', icon: 'terminal' },
@@ -23,7 +21,7 @@ const TABS: readonly BottomTab[] = [
 
 @Component({
   selector: 'app-bottom-panel',
-  imports: [ConflictsView, ConsoleView, DiffView, Icon],
+  imports: [ConflictsView, ConsoleView, Icon],
   styleUrl: './bottom-panel.scss',
   template: `
     <div class="bottom-panel__tabs" role="tablist" aria-label="Painel inferior">
@@ -57,9 +55,6 @@ const TABS: readonly BottomTab[] = [
       [attr.aria-labelledby]="'bottom-tab-' + panel.active()"
     >
       @switch (panel.active()) {
-        @case ('diff') {
-          <app-diff-view />
-        }
         @case ('conflicts') {
           <app-conflicts-view />
         }

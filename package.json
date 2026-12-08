@@ -1,6 +1,6 @@
 {
   "name": "capygit",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "scripts": {
     "ng": "ng",
     "start": "concurrently -k -n web,electron -c auto \"ng serve\" \"npm:electron:dev\"",
@@ -51,7 +51,8 @@
   "description": "Cliente Git desktop com gráfico de commits e integração com GitHub e GitLab.",
   "main": "dist-electron/electron/main.js",
   "dependencies": {
-    "chokidar": "^4.0.3"
+    "chokidar": "^4.0.3",
+    "electron-updater": "^6.8.11"
   },
   "author": {
     "name": "silva-adriano-dev",
