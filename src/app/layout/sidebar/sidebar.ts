@@ -305,6 +305,24 @@ type SectionId = 'local' | 'remote' | 'pull-requests' | 'tags' | 'stashes' | 'su
         >
           <app-icon name="branch-plus" [size]="14" /> Nova branch a partir daqui
         </button>
+        <div class="menu__separator"></div>
+        <button
+          class="menu__item"
+          cdkMenuItem
+          [disabled]="!!actions.busy()"
+          (cdkMenuItemTriggered)="actions.pullBranch(branch.name)"
+        >
+          <app-icon name="arrow-down" [size]="14" /> Pull de {{ branch.name }}
+        </button>
+        <button
+          class="menu__item"
+          cdkMenuItem
+          [disabled]="!!actions.busy()"
+          (cdkMenuItemTriggered)="actions.pushBranch(branch.name)"
+        >
+          <app-icon name="arrow-up" [size]="14" /> Push de {{ branch.name }}
+        </button>
+        <div class="menu__separator"></div>
         <button class="menu__item" cdkMenuItem (cdkMenuItemTriggered)="selectCommit(branch.sha)">
           <app-icon name="commit" [size]="14" /> Mostrar commit
         </button>

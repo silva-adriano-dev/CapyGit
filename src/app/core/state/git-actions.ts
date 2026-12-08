@@ -1,7 +1,9 @@
 import { computed, inject, Injectable, signal } from '@angular/core';
 import type {
+  BranchSyncStatus,
   CheckoutKind,
   CommitMessage,
+  ConflictSide,
   FileChange,
   IpcChannel,
   InvokeArgs,
@@ -14,6 +16,18 @@ import { DialogService } from '../../shared/dialog/dialog.service';
 import { CAPYGIT_API, errorMessage } from '../api/capygit-api';
 import { NotificationsStore } from '../notifications/notifications.store';
 import { RepositoryStore } from './repository.store';
+
+function plural(count: number, one: string, many: string): string {
+  return count === 1 ? one : many;
+}
+
+const FORCE_PUSH_OPTION = (upstream: string) =>
+  ({
+    id: 'force',
+    label: 'Forçar o push',
+    description: `Sobrescreve ${upstream} com a sua versão. Os commits que só estão no remoto são perdidos para todos.`,
+    danger: true,
+  }) as const;
 
 const RESET_DESCRIPTION: Readonly<Record<ResetMode, string>> = {
   soft: 'mantém as alterações preparadas (staged)',
@@ -98,6 +112,44 @@ export class GitActions {
 
   saveFile(path: string, content: string): Promise<boolean> {
     return this.write('Salvando', 'repo:writeFile', { path, content }, `${path} salvo`);
+  }
+
+  /** Grava o arquivo resolvido e o marca como resolvido (git add). */
+  async resolveConflict(path: string, content: string): Promise<boolean> {
+    const saved = await this.write('Salvando resolução', 'repo:writeFile', { path, content });
+    return (
+      saved &&
+      this.write(
+        'Marcando como resolvido',
+        'git:stage',
+        { paths: [path] },
+        `Conflito em ${path} resolvido`,
+      )
+    );
+  }
+
+  /** Fica com o arquivo inteiro de um lado; `deletes` avisa que isso apaga o arquivo. */
+  async resolveWithSide(
+    path: string,
+    side: ConflictSide,
+    label: string,
+    deletes: boolean,
+  ): Promise<boolean> {
+    if (deletes) {
+      const confirmed = await this.dialogs.confirm({
+        title: `Apagar ${path}?`,
+        message: `Em ${label} o arquivo foi apagado. Ficar com essa versão apaga o arquivo.`,
+        confirmLabel: 'Apagar arquivo',
+        danger: true,
+      });
+      if (!confirmed) return false;
+    }
+    return this.write(
+      'Resolvendo',
+      'git:resolveSide',
+      { path, side },
+      `Conflito em ${path} resolvido com ${label}`,
+    );
   }
 
   stage(files: readonly FileChange[]): Promise<boolean> {
@@ -231,7 +283,14 @@ export class GitActions {
       await this.write('Excluindo tag', 'git:tagDelete', { name }, `Tag ${name} excluída`);
   }
 
-  cherryPick(sha: string): Promise<boolean> {
+  async cherryPick(sha: string): Promise<boolean> {
+    const branch = this.store.repo()?.currentBranch ?? 'HEAD';
+    const confirmed = await this.dialogs.confirm({
+      title: `Cherry-pick de ${sha.slice(0, 7)} em ${branch}?`,
+      message: `Cria um commit novo em ${branch} com as mudanças desse commit.`,
+      confirmLabel: 'Fazer cherry-pick',
+    });
+    if (!confirmed) return false;
     return this.write(
       'Cherry-pick',
       'git:cherryPick',
@@ -263,13 +322,22 @@ export class GitActions {
 
   // Merge, rebase e operações em andamento
 
-  /** Merge de `source` na branch atual. */
-  async merge(source: string): Promise<void> {
+  /** Merge de `source` na branch atual. `confirmed` quando a pergunta já foi feita antes. */
+  async merge(source: string, confirmed = false): Promise<void> {
     const current = this.store.repo()?.currentBranch;
     if (!current) {
       this.notifications.show('error', 'Faça checkout de uma branch antes do merge.');
       return;
     }
+    if (
+      !confirmed &&
+      !(await this.dialogs.confirm({
+        title: `Merge de ${source} em ${current}?`,
+        message: `Os commits de ${source} entram em ${current}. Se houver conflitos, o resolvedor abre para você escolher o que fica; dá para abortar a qualquer momento.`,
+        confirmLabel: 'Fazer merge',
+      }))
+    )
+      return;
     await this.writeOrConflict(
       'Merge',
       'git:merge',
@@ -287,6 +355,8 @@ export class GitActions {
         confirmLabel: 'Checkout e merge',
       });
       if (!confirmed || !(await this.checkout(target, 'local'))) return;
+      await this.merge(source, true);
+      return;
     }
     await this.merge(source);
   }
@@ -327,6 +397,222 @@ export class GitActions {
       { name, target },
       `${name} agora aponta para ${target}`,
     );
+  }
+
+  // Pull e push de uma branch qualquer (clique direito)
+
+  /**
+   * Pull da branch. Antes de mexer em qualquer coisa busca o remoto e simula o merge;
+   * se daria conflito, não faz nada e pergunta o que fazer.
+   */
+  async pullBranch(branch: string): Promise<void> {
+    const status = await this.checkBranch(branch);
+    if (!status) return;
+    if (!status.upstream) {
+      this.notifications.show(
+        'info',
+        status.remote
+          ? `${branch} ainda não existe em ${status.remote}. Use Push para enviá-la.`
+          : 'Este repositório não tem nenhum remote configurado.',
+      );
+      return;
+    }
+    if (!status.behind) {
+      this.notifications.show('info', `${branch} já está atualizada com ${status.upstream}.`);
+      return;
+    }
+    if (status.conflicts === false) {
+      await this.write(
+        `Pull de ${branch}`,
+        'git:branchPull',
+        { branch },
+        status.ahead
+          ? `Merge de ${status.upstream} em ${branch} feito`
+          : `${branch} atualizada (${status.behind} ${plural(status.behind, 'commit', 'commits')})`,
+      );
+      return;
+    }
+    await this.askAboutConflict(status, 'pull');
+  }
+
+  /**
+   * Push da branch. Se o remoto tem commits que ela não tem (o push seria recusado),
+   * não envia nada e pergunta o que fazer.
+   */
+  async pushBranch(branch: string): Promise<void> {
+    const status = await this.checkBranch(branch);
+    if (!status) return;
+    if (!status.remote) {
+      this.notifications.show('error', 'Este repositório não tem nenhum remote configurado.');
+      return;
+    }
+    if (status.upstream && !status.ahead) {
+      this.notifications.show(
+        'info',
+        status.behind
+          ? `Nada para enviar: ${status.upstream} está ${status.behind} ${plural(status.behind, 'commit', 'commits')} à frente. Use Pull.`
+          : `${branch} já está igual a ${status.upstream}.`,
+      );
+      return;
+    }
+    if (!status.behind) {
+      await this.pushNow(status, false);
+      return;
+    }
+    if (status.conflicts === false) {
+      const choice = await this.dialogs.choose({
+        title: `O remoto tem commits novos em ${branch}`,
+        message: `${status.upstream} tem ${status.behind} ${plural(status.behind, 'commit', 'commits')} que ${branch} não tem, então o push seria recusado. Os dois juntam sem conflito.`,
+        options: [
+          {
+            id: 'pull-push',
+            label: 'Fazer pull e depois push',
+            description: `Junta os commits do remoto em ${branch} (merge sem conflito) e envia.`,
+            recommended: true,
+          },
+          FORCE_PUSH_OPTION(status.upstream!),
+        ],
+      });
+      if (choice === 'pull-push') {
+        if (await this.write(`Pull de ${branch}`, 'git:branchPull', { branch }))
+          await this.pushNow({ ...status, behind: 0 }, false);
+      } else if (choice === 'force') await this.pushNow(status, true);
+      return;
+    }
+    await this.askAboutConflict(status, 'push');
+  }
+
+  private async checkBranch(branch: string): Promise<BranchSyncStatus | null> {
+    const repo = this.store.repo();
+    if (!repo) return null;
+    const status = await this.run(`Verificando ${branch}`, () =>
+      this.api.invoke('git:branchCheck', { repoId: repo.id, branch }),
+    );
+    return status && typeof status === 'object' ? status : null;
+  }
+
+  private async pushNow(status: BranchSyncStatus, force: boolean): Promise<boolean> {
+    const { branch } = status;
+    if (force && !(await this.confirmForcePush(status))) return false;
+    return this.write(
+      force ? `Push forçado de ${branch}` : `Push de ${branch}`,
+      'git:branchPush',
+      { branch, force },
+      force ? `${branch} enviada (sobrescreveu o remoto)` : `${branch} enviada`,
+    );
+  }
+
+  /** Última barreira antes de apagar commits do remoto: mostra exatamente quais se perdem. */
+  private async confirmForcePush(status: BranchSyncStatus): Promise<boolean> {
+    const { branch, upstream, behind, remoteCommits } = status;
+    const listed = remoteCommits.map(
+      (commit) => `${commit.sha}  ${commit.subject} — ${commit.author}`,
+    );
+    if (behind > remoteCommits.length) listed.push(`… e mais ${behind - remoteCommits.length}`);
+    const choice = await this.dialogs.choose({
+      title: `Sobrescrever ${upstream}?`,
+      message:
+        `O push forçado substitui ${upstream} pela sua versão de ${branch}. ` +
+        `${behind === 1 ? 'Este commit existe' : `Estes ${behind} commits existem`} só no remoto e ` +
+        `${behind === 1 ? 'será apagado' : 'serão apagados'} de lá, para você e para todos que usam o repositório:`,
+      details: listed,
+      options: [
+        {
+          id: 'force',
+          label: 'Sim, sobrescrever o remoto',
+          description:
+            'Usa --force-with-lease: se alguém enviar algo novo enquanto isso, o push é recusado em vez de apagar também.',
+          danger: true,
+        },
+      ],
+    });
+    return choice === 'force';
+  }
+
+  /** O pull (ou o pull necessário antes do push) daria conflito: pergunta o que fazer. */
+  private async askAboutConflict(
+    status: BranchSyncStatus,
+    operation: 'pull' | 'push',
+  ): Promise<void> {
+    const { branch, upstream } = status;
+    const unknown = status.conflicts === null;
+    const choice = await this.dialogs.choose({
+      title: unknown
+        ? `${branch} e ${upstream} divergiram`
+        : `Juntar ${branch} com ${upstream} daria conflito`,
+      message:
+        (operation === 'push'
+          ? `O push foi cancelado: o remoto tem ${status.behind} ${plural(status.behind, 'commit', 'commits')} que ${branch} não tem. `
+          : `O pull foi cancelado antes de mexer em qualquer coisa. `) +
+        (unknown
+          ? 'Não foi possível prever se haverá conflitos (Git antigo).'
+          : 'Estes arquivos foram alterados dos dois lados:'),
+      details: status.conflictedFiles,
+      options: [
+        {
+          id: 'resolve',
+          label: 'Fazer o merge e resolver os conflitos',
+          description:
+            (status.isCurrent
+              ? `Faz o merge de ${upstream}`
+              : `Faz checkout de ${branch}, faz o merge de ${upstream}`) +
+            ' e abre o resolvedor de conflitos.' +
+            (operation === 'push' ? ' Depois de concluir, faça o push.' : ''),
+          recommended: true,
+        },
+        {
+          id: 'theirs',
+          label: `Ficar com a versão do remoto`,
+          description:
+            `${branch} passa a ser igual a ${upstream}. Descarta ${status.ahead} ${plural(status.ahead, 'commit local', 'commits locais')}` +
+            (status.isCurrent ? ' e as alterações não commitadas.' : '.'),
+          danger: true,
+        },
+        ...(operation === 'push' ? [FORCE_PUSH_OPTION(upstream!)] : []),
+      ],
+    });
+    if (choice === 'resolve') await this.mergeUpstream(status);
+    else if (choice === 'theirs') await this.takeRemote(status);
+    else if (choice === 'force') await this.pushNow(status, true);
+  }
+
+  private async mergeUpstream({ branch, upstream, isCurrent }: BranchSyncStatus): Promise<void> {
+    if (!isCurrent && !(await this.checkout(branch, 'local'))) return;
+    await this.writeOrConflict(
+      'Merge',
+      'git:merge',
+      { ref: upstream! },
+      `Merge de ${upstream} em ${branch} feito`,
+    );
+  }
+
+  private async takeRemote({
+    branch,
+    upstream,
+    upstreamSha,
+    isCurrent,
+  }: BranchSyncStatus): Promise<void> {
+    const confirmed = await this.dialogs.confirm({
+      title: `Descartar o que só existe em ${branch}?`,
+      message: `${branch} vai apontar para ${upstream}. Commits que só existem na branch local deixam de ter branch.`,
+      confirmLabel: 'Ficar com o remoto',
+      danger: true,
+    });
+    if (!confirmed) return;
+    if (isCurrent)
+      await this.write(
+        'Reset',
+        'git:reset',
+        { sha: upstreamSha!, mode: 'hard' },
+        `${branch} agora é igual a ${upstream}`,
+      );
+    else
+      await this.write(
+        'Reset de branch',
+        'git:branchMove',
+        { name: branch, target: upstream! },
+        `${branch} agora é igual a ${upstream}`,
+      );
   }
 
   /** Conclui o merge/rebase/cherry-pick/revert em andamento depois de resolver os conflitos. */
@@ -391,12 +677,18 @@ export class GitActions {
     return this.write('Fetch', 'git:fetch', {}, 'Fetch concluído');
   }
 
-  pull(): Promise<boolean> {
-    return this.write('Pull', 'git:pull', {}, 'Pull concluído');
+  /** Botão Pull: na branch atual, com a mesma verificação de conflito do clique direito. */
+  async pull(): Promise<void> {
+    const branch = this.store.repo()?.currentBranch;
+    if (branch) await this.pullBranch(branch);
+    else await this.write('Pull', 'git:pull', {}, 'Pull concluído');
   }
 
-  push(): Promise<boolean> {
-    return this.write('Push', 'git:push', {}, 'Push concluído');
+  /** Botão Push: nunca sobrescreve o remoto sem perguntar. */
+  async push(): Promise<void> {
+    const branch = this.store.repo()?.currentBranch;
+    if (branch) await this.pushBranch(branch);
+    else await this.write('Push', 'git:push', {}, 'Push concluído');
   }
 
   async copy(text: string, label: string): Promise<void> {
@@ -455,6 +747,8 @@ export class GitActions {
         `${label} parou por conflitos: resolva os arquivos e clique em Continuar no painel Conflitos.`,
       );
       this.bottomPanel.show('conflicts');
+      const first = this.store.status()?.conflicted[0];
+      if (first) void this.store.openConflict(first.path);
     } else {
       this.notifications.show('error', errorMessage(failure));
     }

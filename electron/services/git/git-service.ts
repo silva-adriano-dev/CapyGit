@@ -5,6 +5,8 @@ import type {
   Commit,
   CommitDetail,
   CommitMessage,
+  ConflictInfo,
+  ConflictSide,
   DiffTarget,
   FileContent,
   RepoInfo,
@@ -312,6 +314,53 @@ const ABORT_ARGS: Readonly<Record<Exclude<RepoState, 'clean'>, string[]>> = {
   'cherry-picking': ['cherry-pick', '--abort'],
   reverting: ['revert', '--abort'],
 };
+
+/** Estágios que o Git guarda para um arquivo em conflito: 1 = base, 2 = atual, 3 = recebida. */
+async function conflictStages(root: string, path: string): Promise<Set<string>> {
+  const output = await runGit(root, ['ls-files', '-u', '-z', '--', path]);
+  return new Set(
+    output
+      .split('\0')
+      .filter(Boolean)
+      .map((entry) => entry.split('\t')[0].split(' ')[2]),
+  );
+}
+
+const INCOMING_HEADS = ['MERGE_HEAD', 'REBASE_HEAD', 'CHERRY_PICK_HEAD', 'REVERT_HEAD'];
+
+export async function conflictInfo(root: string, path: string): Promise<ConflictInfo> {
+  const stages = await conflictStages(root, path);
+  let theirsName: string | null = null;
+  for (const head of INCOMING_HEADS) {
+    const sha = (
+      await runGit(root, ['rev-parse', '-q', '--verify', head], { allowedExitCodes: [0, 1] })
+    ).trim();
+    if (!sha) continue;
+    const name = (
+      await runGit(root, ['name-rev', '--name-only', '--exclude=refs/tags/*', sha], {
+        allowedExitCodes: [0, 128],
+      })
+    ).trim();
+    theirsName = name && name !== 'undefined' ? name.replace(/^remotes\//, '') : sha.slice(0, 7);
+    break;
+  }
+  return { oursExists: stages.has('2'), theirsExists: stages.has('3'), theirsName };
+}
+
+/** Fica com a versão inteira de um lado; se ela não existe (arquivo apagado ali), apaga o arquivo. */
+export async function resolveWithSide(
+  root: string,
+  path: string,
+  side: ConflictSide,
+): Promise<void> {
+  const stages = await conflictStages(root, path);
+  if (!stages.has(side === 'ours' ? '2' : '3')) {
+    await runGit(root, ['rm', '-q', '--', path]);
+    return;
+  }
+  await runGit(root, ['checkout', `--${side}`, '--', path]);
+  await runGit(root, ['add', '--', path]);
+}
 
 /** Conclui o merge/rebase/cherry-pick/revert em andamento depois de resolver os conflitos. */
 export async function continueOperation(root: string): Promise<void> {

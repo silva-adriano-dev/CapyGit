@@ -1,11 +1,14 @@
 import type { AppInfo } from './app-info';
 import type { UpdateState } from './update';
 import type {
+  BranchSyncStatus,
   CheckoutKind,
   CommandLogEntry,
   Commit,
   CommitDetail,
   CommitMessage,
+  ConflictInfo,
+  ConflictSide,
   DiffTarget,
   FileContent,
   OpenRepoResult,
@@ -88,6 +91,17 @@ export interface IpcContract {
   'git:rebase': { request: RepoRequest & { onto: string; branch?: string }; response: void };
   /** Aponta a branch `name` (que não pode ser a atual) para `target`. */
   'git:branchMove': { request: RepoRequest & { name: string; target: string }; response: void };
+  'git:conflictInfo': { request: RepoRequest & { path: string }; response: ConflictInfo };
+  /** Resolve o arquivo inteiro com uma das versões (ou apaga, se ela não existe) e marca como resolvido. */
+  'git:resolveSide': {
+    request: RepoRequest & { path: string; side: ConflictSide };
+    response: void;
+  };
+  /** Busca o remoto da branch e diz se ela está à frente, atrás ou se daria conflito. */
+  'git:branchCheck': { request: RepoRequest & { branch: string }; response: BranchSyncStatus };
+  /** Pull sem conflito (avanço ou merge limpo); recusa quando daria conflito. */
+  'git:branchPull': { request: RepoRequest & { branch: string }; response: void };
+  'git:branchPush': { request: RepoRequest & { branch: string; force: boolean }; response: void };
   'git:operationContinue': { request: RepoRequest; response: void };
   'git:operationAbort': { request: RepoRequest; response: void };
   'git:stashPush': {
@@ -171,6 +185,11 @@ const channels: Record<IpcChannel, true> = {
   'git:merge': true,
   'git:rebase': true,
   'git:branchMove': true,
+  'git:conflictInfo': true,
+  'git:resolveSide': true,
+  'git:branchCheck': true,
+  'git:branchPull': true,
+  'git:branchPush': true,
   'git:operationContinue': true,
   'git:operationAbort': true,
   'git:stashPush': true,

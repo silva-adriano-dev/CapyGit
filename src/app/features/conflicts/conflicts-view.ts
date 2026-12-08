@@ -37,6 +37,17 @@ const STATE_LABEL = {
       padding-left: 22px;
     }
 
+    .file-link {
+      padding: 0;
+      color: var(--capy-accent);
+      font-size: inherit;
+      text-align: left;
+      text-decoration: underline;
+      background: none;
+      border: 0;
+      cursor: pointer;
+    }
+
     .spacer {
       flex: 1;
     }
@@ -81,13 +92,21 @@ const STATE_LABEL = {
     @if (conflicts().length) {
       <ul>
         @for (file of conflicts(); track file.path) {
-          <li class="mono">{{ file.path }}</li>
+          <li>
+            <button
+              type="button"
+              class="file-link mono"
+              title="Abrir no resolvedor de conflitos"
+              (click)="store.openConflict(file.path)"
+            >
+              {{ file.path }}
+            </button>
+          </li>
         }
       </ul>
       <p>
-        Resolva os marcadores &lt;&lt;&lt;&lt;&lt;&lt;&lt; / &gt;&gt;&gt;&gt;&gt;&gt;&gt; no seu
-        editor e marque cada arquivo como resolvido (✓) no painel de staging. Depois clique em
-        Continuar.
+        Clique num arquivo para escolher, linha a linha, o que fica de cada versão. Quando todos
+        estiverem resolvidos, clique em Continuar.
       </p>
     } @else {
       <p>Nenhum conflito no momento.</p>
@@ -95,7 +114,7 @@ const STATE_LABEL = {
   `,
 })
 export class ConflictsView {
-  private readonly store = inject(RepositoryStore);
+  protected readonly store = inject(RepositoryStore);
   protected readonly actions = inject(GitActions);
   protected readonly conflicts = computed(() => this.store.status()?.conflicted ?? []);
   protected readonly stateLabel = computed(() => {

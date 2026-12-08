@@ -4,6 +4,7 @@ import { computeGraph } from '../../../../shared/git/graph';
 import type {
   Commit,
   CommitDetail,
+  ConflictInfo,
   DiffTarget,
   FileChange,
   FileContent,
@@ -60,6 +61,8 @@ export class RepositoryStore {
   readonly selection = signal<Selection | null>(null);
   readonly detail = signal<CommitDetail | null>(null);
   readonly diffRequest = signal<DiffRequest | null>(null);
+  /** Arquivo aberto no resolvedor de conflitos (no lugar da árvore). */
+  readonly conflictPath = signal<string | null>(null);
   readonly diff = signal<string | null>(null);
   readonly loading = signal(false);
 
@@ -279,6 +282,7 @@ export class RepositoryStore {
 
   async openDiff(request: DiffRequest): Promise<void> {
     if (!(await this.canLeaveEditor())) return;
+    this.conflictPath.set(null);
     this.diffRequest.set(request);
     this.diff.set(null);
     await this.reloadDiff();
@@ -301,6 +305,12 @@ export class RepositoryStore {
     }
   }
 
+  async openConflict(path: string): Promise<void> {
+    if (!(await this.canLeaveEditor())) return;
+    this.clearDiff();
+    this.conflictPath.set(path);
+  }
+
   /** Fecha o visualizador de arquivo e volta para a árvore de commits. */
   async closeDiff(): Promise<void> {
     if (await this.canLeaveEditor()) this.clearDiff();
@@ -313,6 +323,12 @@ export class RepositoryStore {
 
   private canLeaveEditor(): Promise<boolean> {
     return this.leaveGuard?.() ?? Promise.resolve(true);
+  }
+
+  async conflictInfo(path: string): Promise<ConflictInfo | null> {
+    const repo = this.repo();
+    if (!repo) return null;
+    return this.api.invoke('git:conflictInfo', { repoId: repo.id, path });
   }
 
   async readFile(request: DiffRequest): Promise<FileContent> {
@@ -328,6 +344,7 @@ export class RepositoryStore {
   private clearDiff(): void {
     this.diffRequest.set(null);
     this.diff.set(null);
+    this.conflictPath.set(null);
   }
 
   /** Depois de um reset ou de um WIP commitado, a seleção pode apontar para algo que sumiu. */
@@ -344,6 +361,10 @@ export class RepositoryStore {
     const request = this.diffRequest();
     if (request?.target.kind === 'working' && !this.isStillChanged(request.file.path))
       this.clearDiff();
+    // Resolvido por fora (ou concluído): o resolvedor não tem mais o que mostrar.
+    const conflict = this.conflictPath();
+    if (conflict && !this.status()?.conflicted.some((file) => file.path === conflict))
+      this.conflictPath.set(null);
   }
 
   private isStillChanged(path: string): boolean {

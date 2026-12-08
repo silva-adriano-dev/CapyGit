@@ -194,6 +194,26 @@ describe('git-service com repositório real', () => {
     expect((await git.readLog(root, 0, 1))[0].subject).toMatch(/Merge branch 'outra'/);
   });
 
+  it('conflito de arquivo apagado de um lado: informa e resolve com uma versão', async () => {
+    await commitFile('a.txt', 'base\n', 'base');
+    await git.createBranch(root, 'apaga', undefined, true);
+    await sh('rm', '-q', 'a.txt');
+    await sh('commit', '-q', '-m', 'apaga a.txt');
+    await git.checkout(root, 'main', 'local');
+    await commitFile('a.txt', 'mudou\n', 'muda a.txt');
+
+    await expect(git.merge(root, 'apaga')).rejects.toThrow();
+    expect(await git.conflictInfo(root, 'a.txt')).toEqual({
+      oursExists: true,
+      theirsExists: false,
+      theirsName: 'apaga',
+    });
+
+    await git.resolveWithSide(root, 'a.txt', 'ours');
+    expect((await git.readStatus(root)).conflicted).toHaveLength(0);
+    expect(readFileSync(join(root, 'a.txt'), 'utf8')).toBe('mudou\n');
+  });
+
   it('nomes de branch inválidos são recusados pelo próprio Git', async () => {
     await commitFile('a.txt', '1\n', 'c1');
 

@@ -151,3 +151,40 @@ export interface CommitMessage {
   readonly summary: string;
   readonly description: string;
 }
+
+/** Situação de um arquivo em conflito, para o resolvedor. */
+export interface ConflictInfo {
+  /** O arquivo existe na versão atual (HEAD) / na que está chegando. Falso = foi apagado nela. */
+  readonly oursExists: boolean;
+  readonly theirsExists: boolean;
+  /** Nome legível do que está chegando (branch ou commit), quando dá para descobrir. */
+  readonly theirsName: string | null;
+}
+
+export type ConflictSide = 'ours' | 'theirs';
+
+/** Situação de uma branch local em relação ao remoto, antes de um pull ou push. */
+export interface BranchSyncStatus {
+  readonly branch: string;
+  readonly isCurrent: boolean;
+  /** Remote usado (o do upstream, ou o padrão quando ainda não há upstream). */
+  readonly remote: string | null;
+  /** `origin/x` quando a branch existe no remoto; `null` quando ainda não existe. */
+  readonly upstream: string | null;
+  readonly upstreamConfigured: boolean;
+  readonly upstreamSha: string | null;
+  /** Commits só na branch local / só no remoto. */
+  readonly ahead: number;
+  readonly behind: number;
+  /** Se juntar as duas daria conflito; `null` quando não dá para prever (Git antigo). */
+  readonly conflicts: boolean | null;
+  readonly conflictedFiles: readonly string[];
+  /** Commits que só existem no remoto (até 20, mais novos primeiro): o que um push forçado apagaria. */
+  readonly remoteCommits: readonly RemoteCommit[];
+}
+
+export interface RemoteCommit {
+  readonly sha: string;
+  readonly subject: string;
+  readonly author: string;
+}

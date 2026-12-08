@@ -23,9 +23,9 @@ const SUMMARY_SOFT_LIMIT = 72;
           </header>
           <app-file-list
             [files]="status()!.conflicted"
-            [activePath]="activePath()"
+            [activePath]="store.conflictPath() ?? activePath()"
             [actionTemplate]="stageAction"
-            (opened)="openDiff($event, false)"
+            (opened)="store.openConflict($event.path)"
           />
         </section>
       }
@@ -158,7 +158,7 @@ const SUMMARY_SOFT_LIMIT = 72;
   `,
 })
 export class Staging {
-  private readonly store = inject(RepositoryStore);
+  protected readonly store = inject(RepositoryStore);
   protected readonly actions = inject(GitActions);
 
   protected readonly summaryLimit = SUMMARY_SOFT_LIMIT;

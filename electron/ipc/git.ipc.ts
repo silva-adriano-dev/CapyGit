@@ -1,3 +1,4 @@
+import { branchStatus, pullBranch, pushBranch } from '../services/git/branch-sync';
 import * as git from '../services/git/git-service';
 import type { RepoQueue } from '../services/git/repo-queue';
 import type { RepoRegistry } from '../services/repo/repo-registry';
@@ -15,10 +16,10 @@ const MAX_LOG_PAGE = 2_000;
 
 export function registerGitIpc({ registry, queue }: GitIpcDependencies): void {
   /** Operações de escrita: entram na fila do repositório e avisam a interface ao terminar. */
-  const write = async (repoId: unknown, operation: (root: string) => Promise<void>) => {
+  const write = async <T>(repoId: unknown, operation: (root: string) => Promise<T>): Promise<T> => {
     const root = registry.require(repoId);
     try {
-      await queue.run(root, () => operation(root));
+      return await queue.run(root, () => operation(root));
     } finally {
       emit('repo:changed', { repoId: root });
     }
@@ -165,6 +166,35 @@ export function registerGitIpc({ registry, queue }: GitIpcDependencies): void {
         validate.refName(r?.target, 'destino'),
       ),
     ),
+  );
+  handle('git:conflictInfo', async (r) =>
+    git.conflictInfo(registry.require(r?.repoId), validate.relativePath(r?.path)),
+  );
+  handle('git:resolveSide', (r) =>
+    write(r?.repoId, (root) =>
+      git.resolveWithSide(
+        root,
+        validate.relativePath(r?.path),
+        validate.oneOf(r?.side, ['ours', 'theirs'] as const, 'lado'),
+      ),
+    ),
+  );
+  handle('git:branchCheck', (r) =>
+    write(r?.repoId, (root) => {
+      const branch = validate.refName(r?.branch, 'branch');
+      const progress = progressReporter(`Verificando ${branch}`);
+      return branchStatus(root, branch, progress.onStderr).finally(progress.done);
+    }),
+  );
+  handle('git:branchPull', (r) =>
+    write(r?.repoId, (root) => pullBranch(root, validate.refName(r?.branch, 'branch'))),
+  );
+  handle('git:branchPush', (r) =>
+    write(r?.repoId, (root) => {
+      const branch = validate.refName(r?.branch, 'branch');
+      const progress = progressReporter(`Push de ${branch}`);
+      return pushBranch(root, branch, r?.force === true, progress.onStderr).finally(progress.done);
+    }),
   );
   handle('git:operationContinue', (r) => write(r?.repoId, (root) => git.continueOperation(root)));
   handle('git:operationAbort', (r) => write(r?.repoId, (root) => git.abortOperation(root)));

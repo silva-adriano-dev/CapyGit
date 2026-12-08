@@ -1,6 +1,7 @@
 import { Component, inject } from '@angular/core';
 import { RepositoryStore } from '../../core/state/repository.store';
 import { BranchDropMenu } from '../../features/branch-drag/branch-drop-menu';
+import { ConflictResolver } from '../../features/conflict-resolver/conflict-resolver';
 import { FileViewer } from '../../features/file-viewer/file-viewer';
 import { CommitGraph } from '../../features/graph/commit-graph';
 import { Welcome } from '../../features/welcome/welcome';
@@ -20,6 +21,7 @@ import { Toolbar } from '../toolbar/toolbar';
     BottomPanel,
     CommitGraph,
     BranchDropMenu,
+    ConflictResolver,
     DetailsPanel,
     FileViewer,
     Notifications,
@@ -45,9 +47,16 @@ import { Toolbar } from '../toolbar/toolbar';
       <main class="shell__center">
         @if (store.repo()) {
           <!-- A árvore continua montada por baixo para manter a rolagem ao fechar o arquivo. -->
-          <app-commit-graph [class.shell__hidden]="store.diffRequest()" />
-          @if (store.diffRequest()) {
-            <app-file-viewer />
+          <app-commit-graph [class.shell__hidden]="store.diffRequest() || store.conflictPath()" />
+          @if (store.conflictPath()) {
+            <!-- Carregado só quando há conflito para resolver. -->
+            @defer {
+              <app-conflict-resolver />
+            }
+          } @else if (store.diffRequest()) {
+            @defer {
+              <app-file-viewer />
+            }
           }
         } @else {
           <app-welcome />

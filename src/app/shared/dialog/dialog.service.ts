@@ -1,6 +1,7 @@
 import { inject, Injectable } from '@angular/core';
 import { Dialog } from '@angular/cdk/dialog';
 import { firstValueFrom } from 'rxjs';
+import { ChoiceDialog, ChoiceDialogData } from './choice-dialog';
 import { ConfirmDialog, ConfirmDialogData } from './confirm-dialog';
 import { PromptDialog, PromptDialogData } from './prompt-dialog';
 
@@ -19,6 +20,15 @@ export class DialogService {
   /** Devolve o texto digitado, ou `undefined` se o usuário cancelar. */
   async prompt(data: PromptDialogData): Promise<string | undefined> {
     const ref = this.dialog.open<string, PromptDialogData>(PromptDialog, {
+      data,
+      panelClass: 'dialog-panel',
+    });
+    return firstValueFrom(ref.closed);
+  }
+
+  /** Devolve o `id` da opção escolhida, ou `undefined` se o usuário cancelar. */
+  async choose<T extends string>(data: ChoiceDialogData<T>): Promise<T | undefined> {
+    const ref = this.dialog.open<T, ChoiceDialogData<T>>(ChoiceDialog, {
       data,
       panelClass: 'dialog-panel',
     });
