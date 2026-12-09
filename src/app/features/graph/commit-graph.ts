@@ -116,6 +116,7 @@ const LOAD_MORE_THRESHOLD = 80;
         (keydown.enter)="select(item)"
         [cdkContextMenuTriggerFor]="item.kind === 'commit' ? commitMenu : null"
         [cdkContextMenuTriggerData]="item.kind === 'commit' ? { $implicit: item.commit } : {}"
+        (contextmenu)="noteMenuRef($event)"
         [style.--row-lane]="laneOf(item)"
       >
         @if (item.kind === 'commit') {
@@ -194,10 +195,31 @@ const LOAD_MORE_THRESHOLD = 80;
         <button
           class="menu__item"
           cdkMenuItem
-          (cdkMenuItemTriggered)="actions.createTag(commit.sha)"
+          (cdkMenuItemTriggered)="
+            actions.createTag(commit.sha, menuRef()?.name ?? shortSha(commit.sha))
+          "
         >
           <app-icon name="tag" [size]="14" /> Criar tag aqui
         </button>
+        @if (menuRef(); as ref) {
+          @if (ref.type === 'tag') {
+            <button
+              class="menu__item"
+              cdkMenuItem
+              [disabled]="!!actions.busy() || !hasRemote()"
+              (cdkMenuItemTriggered)="actions.pushTag(ref.name)"
+            >
+              <app-icon name="arrow-up" [size]="14" /> Enviar tag {{ ref.name }} para o remoto
+            </button>
+            <button
+              class="menu__item menu__item--danger"
+              cdkMenuItem
+              (cdkMenuItemTriggered)="actions.deleteTag(ref.name)"
+            >
+              <app-icon name="trash" [size]="14" /> Excluir tag {{ ref.name }}
+            </button>
+          }
+        }
         <div class="menu__separator"></div>
         <button
           class="menu__item"
@@ -301,6 +323,17 @@ export class CommitGraph {
   protected readonly initials = initials;
   protected readonly avatarColor = avatarColor;
   protected readonly shortSha = shortSha;
+
+  /** Chip de branch/tag que recebeu o clique direito; `null` quando foi no resto da linha. */
+  protected readonly menuRef = signal<{ name: string; type: string } | null>(null);
+  protected readonly hasRemote = computed(() => (this.store.refs()?.remotes.length ?? 0) > 0);
+
+  protected noteMenuRef(event: MouseEvent): void {
+    const chip = (event.target as Element | null)?.closest<HTMLElement>('[data-ref-name]');
+    const name = chip?.dataset['refName'];
+    const type = chip?.dataset['refType'];
+    this.menuRef.set(name && type ? { name, type } : null);
+  }
 
   protected readonly headIndex = computed(() => {
     const head = this.store.repo()?.headSha;

@@ -4,6 +4,7 @@ import { firstValueFrom } from 'rxjs';
 import { ChoiceDialog, ChoiceDialogData } from './choice-dialog';
 import { ConfirmDialog, ConfirmDialogData } from './confirm-dialog';
 import { PromptDialog, PromptDialogData } from './prompt-dialog';
+import { TagDialog, TagDialogData, TagDialogResult } from './tag-dialog';
 
 @Injectable({ providedIn: 'root' })
 export class DialogService {
@@ -29,6 +30,15 @@ export class DialogService {
   /** Devolve o `id` da opção escolhida, ou `undefined` se o usuário cancelar. */
   async choose<T extends string>(data: ChoiceDialogData<T>): Promise<T | undefined> {
     const ref = this.dialog.open<T, ChoiceDialogData<T>>(ChoiceDialog, {
+      data,
+      panelClass: 'dialog-panel',
+    });
+    return firstValueFrom(ref.closed);
+  }
+
+  /** Nome, mensagem e envio de uma tag nova; `undefined` se o usuário cancelar. */
+  async tag(data: TagDialogData): Promise<TagDialogResult | undefined> {
+    const ref = this.dialog.open<TagDialogResult, TagDialogData>(TagDialog, {
       data,
       panelClass: 'dialog-panel',
     });

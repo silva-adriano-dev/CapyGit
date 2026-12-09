@@ -262,14 +262,27 @@ export class GitActions {
       );
   }
 
-  async createTag(sha: string): Promise<void> {
-    const name = await this.dialogs.prompt({
-      title: `Nova tag em ${sha.slice(0, 7)}`,
-      label: 'Nome da tag',
-      placeholder: 'v1.0.0',
-      confirmLabel: 'Criar tag',
+  /** `target` dá nome ao alvo no título (ex.: a branch clicada); padrão: o hash curto. */
+  async createTag(sha: string, target = sha.slice(0, 7)): Promise<void> {
+    const refs = this.store.refs();
+    const result = await this.dialogs.tag({
+      target,
+      existing: refs?.tags.map((tag) => tag.name) ?? [],
+      canPush: (refs?.remotes.length ?? 0) > 0,
     });
-    if (name) await this.write('Criando tag', 'git:tagCreate', { name, sha }, `Tag ${name} criada`);
+    if (!result) return;
+    const { name, message, push } = result;
+    const created = await this.write(
+      'Criando tag',
+      'git:tagCreate',
+      { name, sha, ...(message ? { message } : {}) },
+      push ? undefined : `Tag ${name} criada`,
+    );
+    if (created && push) await this.pushTag(name, `Tag ${name} criada e enviada`);
+  }
+
+  async pushTag(name: string, success = `Tag ${name} enviada`): Promise<boolean> {
+    return this.write(`Push da tag ${name}`, 'git:tagPush', { name }, success);
   }
 
   async deleteTag(name: string): Promise<void> {

@@ -2,7 +2,8 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { branchStatus, pullBranch, pushBranch } from './branch-sync';
+import { branchStatus, pullBranch, pushBranch, pushTag } from './branch-sync';
+import { createTag } from './git-service';
 import { runGit } from './git-runner';
 
 let dir: string;
@@ -41,6 +42,26 @@ beforeEach(async () => {
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
 describe('branch-sync com remoto de verdade', () => {
+  it('tag anotada criada na branch e enviada ao remoto; não sobrescreve tag de outro', async () => {
+    const sha = (await runGit(local, ['rev-parse', 'feature'])).trim();
+    await createTag(local, 'v1.0.0', sha, 'Primeira versão');
+    expect((await runGit(local, ['cat-file', '-t', 'v1.0.0'])).trim()).toBe('tag');
+    expect((await runGit(local, ['tag', '-l', '--format=%(contents)', 'v1.0.0'])).trim()).toBe(
+      'Primeira versão',
+    );
+
+    await pushTag(local, 'v1.0.0', noop);
+    const remote = await runGit(local, ['ls-remote', '--tags', 'origin', 'v1.0.0^{}']);
+    expect(remote.split('\t')[0]).toBe(sha);
+
+    // o colega já publicou outra tag com o mesmo nome: o push recusa em vez de sobrescrever
+    await commit(other, 'b.txt', 'b\n', 'colega');
+    await runGit(other, ['tag', 'v2']);
+    await runGit(other, ['push', '-q', 'origin', 'v2']);
+    await createTag(local, 'v2', sha);
+    await expect(pushTag(local, 'v2', noop)).rejects.toThrow();
+  });
+
   it('pull de branch fora de uso: avança sem checkout', async () => {
     await runGit(other, ['checkout', '-q', 'feature']);
     await commit(other, 'b.txt', 'b\n', 'do colega');

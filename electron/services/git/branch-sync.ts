@@ -18,9 +18,14 @@ async function upstreamOf(root: string, branch: string): Promise<Upstream> {
   ]);
   const [ref = '', remote = ''] = line.trim().split('\0');
   if (ref && remote) return { remote, ref, configured: true };
-  const remotes = (await runGit(root, ['remote'])).split('\n').filter(Boolean);
-  const fallback = remotes.includes('origin') ? 'origin' : (remotes[0] ?? null);
+  const fallback = await defaultRemote(root);
   return { remote: fallback, ref: fallback ? `${fallback}/${branch}` : null, configured: false };
+}
+
+/** `origin` se existir; senão o primeiro remote. */
+async function defaultRemote(root: string): Promise<string | null> {
+  const remotes = (await runGit(root, ['remote'])).split('\n').filter(Boolean);
+  return remotes.includes('origin') ? 'origin' : (remotes[0] ?? null);
 }
 
 async function verify(root: string, ref: string): Promise<string | null> {
@@ -185,4 +190,14 @@ export async function pushBranch(
     ],
     { onStderr },
   );
+}
+
+/** Envia uma tag para o remote padrão. Nunca sobrescreve uma tag que já exista lá. */
+export async function pushTag(root: string, name: string, onStderr: Progress): Promise<void> {
+  const remote = await defaultRemote(root);
+  if (!remote)
+    throw new GitError('Este repositório não tem nenhum remote configurado.', 1, ['push']);
+  await runGit(root, ['push', '--progress', remote, `refs/tags/${name}:refs/tags/${name}`], {
+    onStderr,
+  });
 }

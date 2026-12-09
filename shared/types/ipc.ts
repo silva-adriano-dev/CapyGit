@@ -80,7 +80,13 @@ export interface IpcContract {
     response: void;
   };
   'git:branchDelete': { request: RepoRequest & { name: string; force: boolean }; response: void };
-  'git:tagCreate': { request: RepoRequest & { name: string; sha: string }; response: void };
+  /** Com `message`, cria uma tag anotada. */
+  'git:tagCreate': {
+    request: RepoRequest & { name: string; sha: string; message?: string };
+    response: void;
+  };
+  /** Envia a tag ao remote padrão (origin ou o primeiro). */
+  'git:tagPush': { request: RepoRequest & { name: string }; response: void };
   'git:tagDelete': { request: RepoRequest & { name: string }; response: void };
   'git:cherryPick': { request: RepoRequest & { sha: string }; response: void };
   'git:revert': { request: RepoRequest & { sha: string }; response: void };
@@ -178,6 +184,7 @@ const channels: Record<IpcChannel, true> = {
   'git:branchCreate': true,
   'git:branchDelete': true,
   'git:tagCreate': true,
+  'git:tagPush': true,
   'git:tagDelete': true,
   'git:cherryPick': true,
   'git:revert': true,

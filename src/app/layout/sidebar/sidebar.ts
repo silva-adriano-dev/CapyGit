@@ -305,6 +305,13 @@ type SectionId = 'local' | 'remote' | 'pull-requests' | 'tags' | 'stashes' | 'su
         >
           <app-icon name="branch-plus" [size]="14" /> Nova branch a partir daqui
         </button>
+        <button
+          class="menu__item"
+          cdkMenuItem
+          (cdkMenuItemTriggered)="actions.createTag(branch.sha, branch.name)"
+        >
+          <app-icon name="tag" [size]="14" /> Criar tag aqui
+        </button>
         <div class="menu__separator"></div>
         <button
           class="menu__item"
@@ -355,6 +362,13 @@ type SectionId = 'local' | 'remote' | 'pull-requests' | 'tags' | 'stashes' | 'su
         >
           <app-icon name="check" [size]="14" /> Checkout (branch local com tracking)
         </button>
+        <button
+          class="menu__item"
+          cdkMenuItem
+          (cdkMenuItemTriggered)="actions.createTag(branch.sha, branch.name)"
+        >
+          <app-icon name="tag" [size]="14" /> Criar tag aqui
+        </button>
         <button class="menu__item" cdkMenuItem (cdkMenuItemTriggered)="selectCommit(branch.sha)">
           <app-icon name="commit" [size]="14" /> Mostrar commit
         </button>
@@ -377,6 +391,23 @@ type SectionId = 'local' | 'remote' | 'pull-requests' | 'tags' | 'stashes' | 'su
           (cdkMenuItemTriggered)="actions.createBranch(tag.sha)"
         >
           <app-icon name="branch-plus" [size]="14" /> Nova branch a partir da tag
+        </button>
+        @if (hasRemote()) {
+          <button
+            class="menu__item"
+            cdkMenuItem
+            [disabled]="!!actions.busy()"
+            (cdkMenuItemTriggered)="actions.pushTag(tag.name)"
+          >
+            <app-icon name="arrow-up" [size]="14" /> Enviar tag para o remoto
+          </button>
+        }
+        <button
+          class="menu__item"
+          cdkMenuItem
+          (cdkMenuItemTriggered)="actions.copy(tag.name, 'Nome da tag')"
+        >
+          <app-icon name="copy" [size]="14" /> Copiar nome
         </button>
         <div class="menu__separator"></div>
         <button
@@ -448,6 +479,7 @@ export class Sidebar {
       isOpen: (path) => this.isFolderOpen('local', path),
     }),
   );
+  protected readonly hasRemote = computed(() => (this.store.refs()?.remotes.length ?? 0) > 0);
   protected readonly tags = computed(() =>
     (this.store.refs()?.tags ?? []).filter((tag) => this.matches(tag.name)),
   );

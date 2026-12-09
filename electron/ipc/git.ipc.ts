@@ -1,4 +1,4 @@
-import { branchStatus, pullBranch, pushBranch } from '../services/git/branch-sync';
+import { branchStatus, pullBranch, pushBranch, pushTag } from '../services/git/branch-sync';
 import * as git from '../services/git/git-service';
 import type { RepoQueue } from '../services/git/repo-queue';
 import type { RepoRegistry } from '../services/repo/repo-registry';
@@ -138,8 +138,22 @@ export function registerGitIpc({ registry, queue }: GitIpcDependencies): void {
   );
   handle('git:tagCreate', (r) =>
     write(r?.repoId, (root) =>
-      git.createTag(root, validate.refName(r?.name, 'nome da tag'), validate.sha(r?.sha)),
+      git.createTag(
+        root,
+        validate.refName(r?.name, 'nome da tag'),
+        validate.sha(r?.sha),
+        r?.message === undefined
+          ? undefined
+          : validate.text(r.message, 'mensagem da tag', { allowEmpty: true }),
+      ),
     ),
+  );
+  handle('git:tagPush', (r) =>
+    write(r?.repoId, (root) => {
+      const name = validate.refName(r?.name, 'nome da tag');
+      const progress = progressReporter(`Push da tag ${name}`);
+      return pushTag(root, name, progress.onStderr).finally(progress.done);
+    }),
   );
   handle('git:tagDelete', (r) =>
     write(r?.repoId, (root) => git.deleteTag(root, validate.refName(r?.name))),

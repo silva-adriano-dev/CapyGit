@@ -263,9 +263,16 @@ export async function deleteBranch(root: string, name: string, force: boolean): 
   await runGit(root, ['branch', force ? '-D' : '-d', '--', name]);
 }
 
-export async function createTag(root: string, name: string, sha: string): Promise<void> {
+/** Com `message` cria uma tag anotada; sem ela, uma tag leve. */
+export async function createTag(
+  root: string,
+  name: string,
+  sha: string,
+  message?: string,
+): Promise<void> {
   await runGit(root, ['check-ref-format', `refs/tags/${name}`]);
-  await runGit(root, ['tag', name, sha]);
+  const annotated = message?.trim() ? ['-a', '-m', message.trim()] : [];
+  await runGit(root, ['tag', ...annotated, '--', name, sha]);
 }
 
 export async function deleteTag(root: string, name: string): Promise<void> {

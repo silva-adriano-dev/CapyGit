@@ -40,6 +40,8 @@ const ICON: Readonly<Record<RefLabel['type'], IconName>> = {
         [class.ref-chip--tag]="ref.type === 'tag'"
         [class.ref-chip--drop]="drag.hovered() === ref.name && ref.type === 'local'"
         [title]="titleOf(ref)"
+        [attr.data-ref-name]="ref.name"
+        [attr.data-ref-type]="ref.type"
         (dblclick)="checkout(ref, $event)"
         [attr.draggable]="isBranch(ref) ? 'true' : null"
         (dragstart)="isBranch(ref) && drag.start($event, dragged(ref))"
