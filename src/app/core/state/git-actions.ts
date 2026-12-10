@@ -165,20 +165,40 @@ export class GitActions {
   }
 
   async discard(files: readonly FileChange[]): Promise<void> {
+    if (!files.length) return;
+    const untracked = files.filter((file) => file.status === 'untracked');
+    const single = files.length === 1;
     const confirmed = await this.dialogs.confirm({
-      title: files.length === 1 ? 'Descartar alterações?' : `Descartar ${files.length} arquivos?`,
+      title: single
+        ? untracked.length
+          ? `Excluir ${baseName(files[0].path)}?`
+          : `Descartar as alterações em ${baseName(files[0].path)}?`
+        : `Descartar as alterações de ${files.length} arquivos?`,
       message:
-        files.length === 1
-          ? `As alterações em ${files[0].path} serão perdidas. Isso não pode ser desfeito.`
-          : 'As alterações não preparadas desses arquivos serão perdidas. Isso não pode ser desfeito.',
-      confirmLabel: 'Descartar',
+        (single
+          ? untracked.length
+            ? 'O arquivo é novo (não rastreado) e será apagado do disco.'
+            : 'O arquivo volta a ficar como no último commit.'
+          : `Os arquivos voltam a ficar como no último commit${untracked.length ? `, e ${untracked.length} ${plural(untracked.length, 'arquivo novo será apagado', 'arquivos novos serão apagados')} do disco` : ''}.`) +
+        ' Isso não pode ser desfeito.',
+      details: single ? [files[0].path] : listForDialog(files.map((file) => file.path)),
+      confirmLabel: single
+        ? untracked.length
+          ? 'Excluir'
+          : 'Descartar'
+        : `Descartar ${files.length} arquivos`,
       danger: true,
     });
     if (!confirmed) return;
-    await this.write('Descartando', 'git:discard', {
-      tracked: files.filter((file) => file.status !== 'untracked').map((file) => file.path),
-      untracked: files.filter((file) => file.status === 'untracked').map((file) => file.path),
-    });
+    await this.write(
+      'Descartando',
+      'git:discard',
+      {
+        tracked: files.filter((file) => file.status !== 'untracked').map((file) => file.path),
+        untracked: untracked.map((file) => file.path),
+      },
+      single ? 'Alterações descartadas' : `Alterações de ${files.length} arquivos descartadas`,
+    );
   }
 
   async commit(message: CommitMessage, amend: boolean): Promise<boolean> {
@@ -859,4 +879,17 @@ export class GitActions {
 
 function shortRef(ref: string): string {
   return /^[0-9a-f]{40}$/.test(ref) ? ref.slice(0, 7) : ref;
+}
+
+const MAX_LISTED_FILES = 12;
+
+function baseName(path: string): string {
+  return path.slice(path.lastIndexOf('/') + 1);
+}
+
+/** Lista longa vira os primeiros + "e mais N". */
+function listForDialog(paths: readonly string[]): string[] {
+  return paths.length > MAX_LISTED_FILES
+    ? [...paths.slice(0, MAX_LISTED_FILES), `… e mais ${paths.length - MAX_LISTED_FILES}`]
+    : [...paths];
 }

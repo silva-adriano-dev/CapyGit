@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@a
 import type { FileChange } from '../../../../shared/types';
 import { GitActions } from '../../core/state/git-actions';
 import { RepositoryStore } from '../../core/state/repository.store';
+import { CdkMenu, CdkMenuItem } from '@angular/cdk/menu';
 import { FileList } from '../../shared/file-list/file-list';
 import { Icon } from '../../shared/icon/icon';
 
@@ -10,7 +11,7 @@ const SUMMARY_SOFT_LIMIT = 72;
 /** Área de staging (S1, S2, S5) e formulário de commit/amend (C1, C2). */
 @Component({
   selector: 'app-staging',
-  imports: [FileList, Icon],
+  imports: [FileList, Icon, CdkMenu, CdkMenuItem],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styleUrl: './staging.scss',
   template: `
@@ -25,6 +26,7 @@ const SUMMARY_SOFT_LIMIT = 72;
             [files]="status()!.conflicted"
             [activePath]="store.conflictPath() ?? activePath()"
             [actionTemplate]="stageAction"
+            [contextMenu]="conflictMenu"
             (opened)="store.openConflict($event.path)"
           />
         </section>
@@ -33,20 +35,33 @@ const SUMMARY_SOFT_LIMIT = 72;
       <section class="staging__section">
         <header>
           <span class="eyebrow">Não preparadas ({{ unstaged().length }})</span>
-          <button
-            type="button"
-            class="button button--small"
-            [disabled]="!unstaged().length || actions.isBusy()"
-            (click)="actions.stage(unstaged())"
-          >
-            Preparar tudo
-          </button>
+          <span class="staging__header-actions">
+            <button
+              type="button"
+              class="button button--small staging__discard-all"
+              title="Descartar todos: desfaz as alterações de todos os arquivos não preparados (pede confirmação)"
+              [disabled]="!unstaged().length || actions.isBusy()"
+              (click)="actions.discard(unstaged())"
+            >
+              <app-icon name="discard" [size]="12" /> Descartar
+            </button>
+            <button
+              type="button"
+              class="button button--small"
+              title="Preparar todos os arquivos"
+              [disabled]="!unstaged().length || actions.isBusy()"
+              (click)="actions.stage(unstaged())"
+            >
+              <app-icon name="plus" [size]="12" /> Preparar
+            </button>
+          </span>
         </header>
         @if (unstaged().length) {
           <app-file-list
             [files]="unstaged()"
             [activePath]="activePath()"
             [actionTemplate]="unstagedActions"
+            [contextMenu]="unstagedMenu"
             (opened)="openDiff($event, false)"
           />
         } @else {
@@ -71,6 +86,7 @@ const SUMMARY_SOFT_LIMIT = 72;
             [files]="staged()"
             [activePath]="activePath()"
             [actionTemplate]="stagedActions"
+            [contextMenu]="stagedMenu"
             (opened)="openDiff($event, true)"
           />
         } @else {
@@ -144,6 +160,86 @@ const SUMMARY_SOFT_LIMIT = 72;
       >
         <app-icon name="plus" [size]="14" />
       </button>
+    </ng-template>
+    <ng-template #unstagedMenu let-file>
+      <div class="menu" cdkMenu>
+        <button
+          class="menu__item"
+          cdkMenuItem
+          [disabled]="actions.isBusy()"
+          (cdkMenuItemTriggered)="actions.stage([file])"
+        >
+          <app-icon name="plus" [size]="14" /> Preparar
+        </button>
+        <button class="menu__item" cdkMenuItem (cdkMenuItemTriggered)="openDiff(file, false)">
+          <app-icon name="file" [size]="14" /> Ver alterações
+        </button>
+        <button
+          class="menu__item"
+          cdkMenuItem
+          (cdkMenuItemTriggered)="actions.copy(file.path, 'Caminho')"
+        >
+          <app-icon name="copy" [size]="14" /> Copiar caminho
+        </button>
+        <div class="menu__separator"></div>
+        <button
+          class="menu__item menu__item--danger"
+          cdkMenuItem
+          [disabled]="actions.isBusy()"
+          (cdkMenuItemTriggered)="actions.discard([file])"
+        >
+          <app-icon name="discard" [size]="14" />
+          {{ file.status === 'untracked' ? 'Excluir arquivo novo' : 'Descartar alterações' }}
+        </button>
+      </div>
+    </ng-template>
+    <ng-template #stagedMenu let-file>
+      <div class="menu" cdkMenu>
+        <button
+          class="menu__item"
+          cdkMenuItem
+          [disabled]="actions.isBusy()"
+          (cdkMenuItemTriggered)="actions.unstage([file])"
+        >
+          <app-icon name="minus" [size]="14" /> Remover do stage
+        </button>
+        <button class="menu__item" cdkMenuItem (cdkMenuItemTriggered)="openDiff(file, true)">
+          <app-icon name="file" [size]="14" /> Ver alterações
+        </button>
+        <button
+          class="menu__item"
+          cdkMenuItem
+          (cdkMenuItemTriggered)="actions.copy(file.path, 'Caminho')"
+        >
+          <app-icon name="copy" [size]="14" /> Copiar caminho
+        </button>
+      </div>
+    </ng-template>
+    <ng-template #conflictMenu let-file>
+      <div class="menu" cdkMenu>
+        <button
+          class="menu__item"
+          cdkMenuItem
+          (cdkMenuItemTriggered)="store.openConflict(file.path)"
+        >
+          <app-icon name="merge" [size]="14" /> Resolver conflito
+        </button>
+        <button
+          class="menu__item"
+          cdkMenuItem
+          [disabled]="actions.isBusy()"
+          (cdkMenuItemTriggered)="actions.stage([file])"
+        >
+          <app-icon name="check" [size]="14" /> Marcar como resolvido (preparar)
+        </button>
+        <button
+          class="menu__item"
+          cdkMenuItem
+          (cdkMenuItemTriggered)="actions.copy(file.path, 'Caminho')"
+        >
+          <app-icon name="copy" [size]="14" /> Copiar caminho
+        </button>
+      </div>
     </ng-template>
     <ng-template #stagedActions let-file>
       <button

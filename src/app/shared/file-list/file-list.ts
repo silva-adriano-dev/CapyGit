@@ -1,9 +1,13 @@
+import { CdkContextMenuTrigger } from '@angular/cdk/menu';
 import { NgTemplateOutlet } from '@angular/common';
 import { ChangeDetectionStrategy, Component, input, output, type TemplateRef } from '@angular/core';
 import type { FileChange } from '../../../../shared/types';
 import { splitPath, STATUS_LABEL, STATUS_LETTER } from '../format/format';
 
-/** Lista de arquivos alterados; o conteúdo de `ng-content` vira as ações de cada linha. */
+/**
+ * Lista de arquivos alterados; `actionTemplate` vira os botões de cada linha e `contextMenu`,
+ * o menu do clique direito.
+ */
 @Component({
   selector: 'app-file-list',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -48,6 +52,8 @@ import { splitPath, STATUS_LABEL, STATUS_LETTER } from '../format/format';
             class="file-row"
             [attr.aria-current]="file.path === activePath()"
             [title]="file.path + ' — ' + labels[file.status]"
+            [cdkContextMenuTriggerFor]="contextMenu()"
+            [cdkContextMenuTriggerData]="{ $implicit: file }"
             (click)="opened.emit(file)"
           >
             <span class="status-letter" [class]="'status-letter--' + file.status">{{
@@ -65,12 +71,14 @@ import { splitPath, STATUS_LABEL, STATUS_LETTER } from '../format/format';
       }
     </ul>
   `,
-  imports: [NgTemplateOutlet],
+  imports: [NgTemplateOutlet, CdkContextMenuTrigger],
 })
 export class FileList {
   readonly files = input.required<readonly FileChange[]>();
   readonly activePath = input<string | null>(null);
   readonly actionTemplate = input<TemplateRef<{ $implicit: FileChange }> | null>(null);
+  /** Menu do clique direito em cada arquivo (recebe o arquivo como `$implicit`). */
+  readonly contextMenu = input<TemplateRef<{ $implicit: FileChange }> | null>(null);
   readonly opened = output<FileChange>();
 
   protected readonly letters = STATUS_LETTER;

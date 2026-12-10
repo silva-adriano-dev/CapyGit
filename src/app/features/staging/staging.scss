@@ -97,3 +97,29 @@
 .staging__section > .staging__empty {
   padding: 10px 14px;
 }
+
+.staging__header-actions {
+  display: flex;
+  flex: none;
+  gap: 4px;
+
+  .button {
+    white-space: nowrap;
+  }
+}
+
+/* Com o painel estreito, o título encolhe com reticências em vez de quebrar. */
+.staging__section header > .eyebrow {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.staging__discard-all:not(:disabled) {
+  color: var(--capy-danger);
+
+  &:hover {
+    border-color: var(--capy-danger);
+  }
+}

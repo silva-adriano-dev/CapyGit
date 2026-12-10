@@ -138,6 +138,20 @@ describe('RepositoryStore', () => {
       expect(store.tabs()).toEqual([]);
     });
 
+    it('arrastar muda a aba de lugar e a ordem nova fica salva', async () => {
+      const { store } = setup(() => commits(1));
+      await store.show(repoAt('/a'));
+      await store.show(repoAt('/b'));
+      await store.show(repoAt('/c'));
+
+      store.moveTab(2, 0);
+      expect(store.tabs().map((tab) => tab.path)).toEqual(['/c', '/a', '/b']);
+      expect(JSON.parse(localStorage.getItem('capygit.abas')!).paths).toEqual(['/c', '/a', '/b']);
+
+      store.moveTab(0, 9);
+      expect(store.tabs().map((tab) => tab.path)).toEqual(['/c', '/a', '/b']);
+    });
+
     it('o "+" mostra o início sem fechar as abas', async () => {
       const { store } = setup(() => commits(1));
       await store.show(repoAt('/a'));

@@ -113,6 +113,16 @@ export class RepositoryStore {
     this.loading.set(false);
   }
 
+  /** Muda a aba de lugar (arrastar); a ordem nova é lembrada na próxima sessão. */
+  moveTab(from: number, to: number): void {
+    const tabs = [...this.tabs()];
+    if (from === to || !tabs[from] || to < 0 || to >= tabs.length) return;
+    const [moved] = tabs.splice(from, 1);
+    tabs.splice(to, 0, moved);
+    this.tabs.set(tabs);
+    this.saveTabs();
+  }
+
   /** Mostra a tela inicial sem fechar as abas, para abrir mais um repositório. */
   async goHome(): Promise<void> {
     if (!(await this.canLeaveEditor())) return;
