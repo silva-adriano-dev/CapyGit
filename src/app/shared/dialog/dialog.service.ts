@@ -1,16 +1,19 @@
 import { inject, Injectable } from '@angular/core';
 import { Dialog } from '@angular/cdk/dialog';
 import { firstValueFrom } from 'rxjs';
-import { ChoiceDialog, ChoiceDialogData } from './choice-dialog';
-import { ConfirmDialog, ConfirmDialogData } from './confirm-dialog';
-import { PromptDialog, PromptDialogData } from './prompt-dialog';
-import { TagDialog, TagDialogData, TagDialogResult } from './tag-dialog';
+import type { ChoiceDialogData } from './choice-dialog';
+import type { ConfirmDialogData } from './confirm-dialog';
+import type { PromptDialogData } from './prompt-dialog';
+import type { ProtectedPushDialogData, ProtectedPushDialogResult } from './protected-push-dialog';
+import type { TagDialogData, TagDialogResult } from './tag-dialog';
 
 @Injectable({ providedIn: 'root' })
 export class DialogService {
   private readonly dialog = inject(Dialog);
 
+  /** Os diálogos são carregados sob demanda: ficam fora do pacote inicial do app. */
   async confirm(data: ConfirmDialogData): Promise<boolean> {
+    const { ConfirmDialog } = await import('./confirm-dialog');
     const ref = this.dialog.open<boolean, ConfirmDialogData>(ConfirmDialog, {
       data,
       panelClass: 'dialog-panel',
@@ -20,6 +23,7 @@ export class DialogService {
 
   /** Devolve o texto digitado, ou `undefined` se o usuário cancelar. */
   async prompt(data: PromptDialogData): Promise<string | undefined> {
+    const { PromptDialog } = await import('./prompt-dialog');
     const ref = this.dialog.open<string, PromptDialogData>(PromptDialog, {
       data,
       panelClass: 'dialog-panel',
@@ -29,6 +33,7 @@ export class DialogService {
 
   /** Devolve o `id` da opção escolhida, ou `undefined` se o usuário cancelar. */
   async choose<T extends string>(data: ChoiceDialogData<T>): Promise<T | undefined> {
+    const { ChoiceDialog } = await import('./choice-dialog');
     const ref = this.dialog.open<T, ChoiceDialogData<T>>(ChoiceDialog, {
       data,
       panelClass: 'dialog-panel',
@@ -38,10 +43,21 @@ export class DialogService {
 
   /** Nome, mensagem e envio de uma tag nova; `undefined` se o usuário cancelar. */
   async tag(data: TagDialogData): Promise<TagDialogResult | undefined> {
+    const { TagDialog } = await import('./tag-dialog');
     const ref = this.dialog.open<TagDialogResult, TagDialogData>(TagDialog, {
       data,
       panelClass: 'dialog-panel',
     });
     return firstValueFrom(ref.closed);
+  }
+
+  /** Confirmação de push para branch protegida; cancelar ou fechar conta como não. */
+  async protectedPush(data: ProtectedPushDialogData): Promise<ProtectedPushDialogResult> {
+    const { ProtectedPushDialog } = await import('./protected-push-dialog');
+    const ref = this.dialog.open<ProtectedPushDialogResult, ProtectedPushDialogData>(
+      ProtectedPushDialog,
+      { data, panelClass: 'dialog-panel' },
+    );
+    return (await firstValueFrom(ref.closed)) ?? { confirmed: false, dontAskAgain: false };
   }
 }

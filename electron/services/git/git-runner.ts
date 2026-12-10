@@ -17,6 +17,13 @@ export interface GitRunOptions {
   readonly allowedExitCodes?: readonly number[];
   /** Recebe o stderr conforme chega, para acompanhar o progresso de clone/fetch/push. */
   readonly onStderr?: (chunk: string) => void;
+  /**
+   * `false`: nunca pergunta credenciais (nem pelo app nem pelo gerenciador do sistema); se
+   * precisar delas, o comando falha. Para buscas automáticas em segundo plano.
+   */
+  readonly interactive?: boolean;
+  /** Encerra o comando se passar desse tempo. */
+  readonly timeoutMs?: number;
 }
 
 type CommandListener = (entry: CommandLogEntry) => void;
@@ -48,7 +55,17 @@ export function runGit(
   const allowed = options.allowedExitCodes ?? [0];
 
   return new Promise((resolve, reject) => {
-    const child = spawn('git', args, { cwd, env: gitEnvironment(), windowsHide: true });
+    const child = spawn('git', args, {
+      cwd,
+      env: gitEnvironment(options.interactive ?? true),
+      windowsHide: true,
+    });
+    const timer = options.timeoutMs
+      ? setTimeout(() => {
+          child.kill();
+          finish(-1, `O comando demorou mais de ${Math.round(options.timeoutMs! / 1000)} s.`);
+        }, options.timeoutMs)
+      : null;
     const stdout: Buffer[] = [];
     let stderr = '';
     let finished = false;
@@ -63,6 +80,7 @@ export function runGit(
     const finish = (exitCode: number, spawnError?: string) => {
       if (finished) return;
       finished = true;
+      if (timer) clearTimeout(timer);
       const ok = allowed.includes(exitCode);
       const error = ok
         ? undefined
@@ -86,10 +104,12 @@ export function runGit(
   });
 }
 
-function gitEnvironment(): NodeJS.ProcessEnv {
+function gitEnvironment(interactive: boolean): NodeJS.ProcessEnv {
   return {
     ...process.env,
     ...extraEnvironment,
+    // Vazio desliga o askpass do app; o Git Credential Manager também não abre janela.
+    ...(interactive ? {} : { GIT_ASKPASS: '', SSH_ASKPASS: '', GCM_INTERACTIVE: 'never' }),
     GIT_TERMINAL_PROMPT: '0',
     // Leituras como `status` não disputam o index.lock com o terminal do usuário.
     GIT_OPTIONAL_LOCKS: '0',

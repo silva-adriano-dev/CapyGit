@@ -15,6 +15,7 @@ import { BottomPanelStore } from '../../layout/bottom-panel/bottom-panel.store';
 import { DialogService } from '../../shared/dialog/dialog.service';
 import { CAPYGIT_API, errorMessage } from '../api/capygit-api';
 import { NotificationsStore } from '../notifications/notifications.store';
+import { ProtectedBranches } from './protected-branches';
 import { RepositoryStore } from './repository.store';
 
 function plural(count: number, one: string, many: string): string {
@@ -41,6 +42,7 @@ export class GitActions {
   private readonly api = inject(CAPYGIT_API);
   private readonly store = inject(RepositoryStore);
   private readonly dialogs = inject(DialogService);
+  private readonly protectedBranches = inject(ProtectedBranches);
   private readonly notifications = inject(NotificationsStore);
   private readonly bottomPanel = inject(BottomPanelStore);
 
@@ -228,6 +230,46 @@ export class GitActions {
         { name, startPoint, checkout: true },
         `Branch ${name} criada`,
       );
+  }
+
+  async renameBranch(name: string): Promise<void> {
+    const branch = this.store.refs()?.branches.find((b) => !b.isRemote && b.name === name);
+    const to = await this.dialogs.prompt({
+      title: `Renomear a branch ${name}`,
+      label: 'Nome novo',
+      initialValue: name,
+      confirmLabel: 'Renomear',
+    });
+    if (!to || to === name) return;
+
+    let alsoRemote = false;
+    if (branch?.upstream && !branch.upstreamGone) {
+      const choice = await this.dialogs.choose({
+        title: `Renomear ${name} também no remoto?`,
+        message: `A branch está publicada como ${branch.upstream}.`,
+        options: [
+          {
+            id: 'remote',
+            label: 'Renomear local e no remoto',
+            description: `Publica ${to}, passa a acompanhá-la e apaga ${branch.upstream}. Quem já baixou a branch antiga precisa trocar para a nova.`,
+            recommended: true,
+          },
+          {
+            id: 'local',
+            label: 'Renomear só a local',
+            description: `${branch.upstream} continua no remoto com o nome antigo.`,
+          },
+        ],
+      });
+      if (!choice) return;
+      alsoRemote = choice === 'remote';
+    }
+    await this.write(
+      `Renomeando ${name}`,
+      'git:branchRename',
+      { from: name, to, alsoRemote },
+      `Branch ${name} renomeada para ${to}${alsoRemote ? ' (local e remoto)' : ''}`,
+    );
   }
 
   async deleteBranch(name: string): Promise<void> {
@@ -468,6 +510,7 @@ export class GitActions {
       );
       return;
     }
+    if (!(await this.confirmProtectedTarget(status))) return;
     if (!status.behind) {
       await this.pushNow(status, false);
       return;
@@ -493,6 +536,23 @@ export class GitActions {
       return;
     }
     await this.askAboutConflict(status, 'push');
+  }
+
+  /** Push para develop, master etc.: confirma, a menos que o usuário tenha dispensado. */
+  private async confirmProtectedTarget(status: BranchSyncStatus): Promise<boolean> {
+    const target =
+      status.upstream && status.remote
+        ? status.upstream.slice(status.remote.length + 1)
+        : status.branch;
+    if (!(await this.protectedBranches.needsConfirmation(target))) return true;
+    const answer = await this.dialogs.protectedPush({
+      branch: status.branch,
+      target,
+      upstream: status.upstream,
+      commits: status.ahead,
+    });
+    if (answer.dontAskAgain) await this.protectedBranches.dontAskAgain(target);
+    return answer.confirmed;
   }
 
   private async checkBranch(branch: string): Promise<BranchSyncStatus | null> {

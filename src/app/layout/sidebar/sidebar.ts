@@ -312,6 +312,14 @@ type SectionId = 'local' | 'remote' | 'pull-requests' | 'tags' | 'stashes' | 'su
         >
           <app-icon name="tag" [size]="14" /> Criar tag aqui
         </button>
+        <button
+          class="menu__item"
+          cdkMenuItem
+          [disabled]="!!actions.busy()"
+          (cdkMenuItemTriggered)="actions.renameBranch(branch.name)"
+        >
+          <app-icon name="pencil" [size]="14" /> Renomear branch
+        </button>
         <div class="menu__separator"></div>
         <button
           class="menu__item"

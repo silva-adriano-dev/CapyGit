@@ -202,6 +202,16 @@ const LOAD_MORE_THRESHOLD = 80;
           <app-icon name="tag" [size]="14" /> Criar tag aqui
         </button>
         @if (menuRef(); as ref) {
+          @if (ref.type === 'local') {
+            <button
+              class="menu__item"
+              cdkMenuItem
+              [disabled]="!!actions.busy()"
+              (cdkMenuItemTriggered)="actions.renameBranch(ref.name)"
+            >
+              <app-icon name="pencil" [size]="14" /> Renomear branch {{ ref.name }}
+            </button>
+          }
           @if (ref.type === 'tag') {
             <button
               class="menu__item"

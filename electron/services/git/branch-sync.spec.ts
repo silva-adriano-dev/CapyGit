@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { branchStatus, pullBranch, pushBranch, pushTag } from './branch-sync';
+import { branchStatus, pullBranch, pushBranch, pushTag, renameBranch } from './branch-sync';
 import { createTag } from './git-service';
 import { runGit } from './git-runner';
 
@@ -42,6 +42,40 @@ beforeEach(async () => {
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
 describe('branch-sync com remoto de verdade', () => {
+  it('renomeia local e no remoto; só local mantém o remoto antigo', async () => {
+    await renameBranch(local, 'feature', 'feature-nova', true, noop);
+    const heads = await runGit(local, ['ls-remote', '--heads', 'origin']);
+    expect(heads).toContain('refs/heads/feature-nova');
+    expect(heads).not.toContain('refs/heads/feature\n');
+    expect(
+      (await runGit(local, ['rev-parse', '--abbrev-ref', 'feature-nova@{upstream}'])).trim(),
+    ).toBe('origin/feature-nova');
+
+    await renameBranch(local, 'main', 'principal', false, noop);
+    expect(await runGit(local, ['symbolic-ref', '--short', 'HEAD'])).toBe('principal\n');
+    expect(await runGit(local, ['ls-remote', '--heads', 'origin'])).toContain('refs/heads/main');
+  });
+
+  it('renomeia feature para feature/nova no remoto (nomes aninhados)', async () => {
+    await renameBranch(local, 'feature', 'feature/nova', true, noop);
+    const heads = await runGit(local, ['ls-remote', '--heads', 'origin']);
+    expect(heads).toContain('refs/heads/feature/nova');
+    expect(heads).not.toMatch(/refs\/heads\/feature$/m);
+    expect(
+      (await runGit(local, ['rev-parse', '--abbrev-ref', 'feature/nova@{upstream}'])).trim(),
+    ).toBe('origin/feature/nova');
+  });
+
+  it('renomear no remoto não apaga a branch antiga se alguém enviou commits nela', async () => {
+    await runGit(other, ['checkout', '-q', 'feature']);
+    await commit(other, 'b.txt', 'b\n', 'do colega');
+    await runGit(other, ['push', '-q']);
+    await expect(renameBranch(local, 'feature', 'outra', true, noop)).rejects.toThrow(
+      /não foi apagada/,
+    );
+    expect(await runGit(local, ['ls-remote', '--heads', 'origin'])).toContain('refs/heads/feature');
+  });
+
   it('tag anotada criada na branch e enviada ao remoto; não sobrescreve tag de outro', async () => {
     const sha = (await runGit(local, ['rev-parse', 'feature'])).trim();
     await createTag(local, 'v1.0.0', sha, 'Primeira versão');

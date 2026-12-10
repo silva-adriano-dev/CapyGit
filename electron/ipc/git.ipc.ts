@@ -1,4 +1,10 @@
-import { branchStatus, pullBranch, pushBranch, pushTag } from '../services/git/branch-sync';
+import {
+  branchStatus,
+  pullBranch,
+  pushBranch,
+  pushTag,
+  renameBranch,
+} from '../services/git/branch-sync';
 import * as git from '../services/git/git-service';
 import type { RepoQueue } from '../services/git/repo-queue';
 import type { RepoRegistry } from '../services/repo/repo-registry';
@@ -136,6 +142,16 @@ export function registerGitIpc({ registry, queue }: GitIpcDependencies): void {
       git.deleteBranch(root, validate.refName(r?.name), r?.force === true),
     ),
   );
+  handle('git:branchRename', (r) =>
+    write(r?.repoId, (root) => {
+      const from = validate.refName(r?.from, 'branch');
+      const to = validate.refName(r?.to, 'nome novo');
+      const progress = progressReporter(`Renomeando ${from}`);
+      return renameBranch(root, from, to, r?.alsoRemote === true, progress.onStderr).finally(
+        progress.done,
+      );
+    }),
+  );
   handle('git:tagCreate', (r) =>
     write(r?.repoId, (root) =>
       git.createTag(
@@ -241,6 +257,7 @@ export function registerGitIpc({ registry, queue }: GitIpcDependencies): void {
   handle('git:stashDrop', (r) =>
     write(r?.repoId, (root) => git.stashCommand(root, 'drop', validate.index(r?.index))),
   );
+  handle('git:fetchBackground', (r) => write(r?.repoId, git.fetchInBackground));
   handle('git:fetch', (r) => write(r?.repoId, withProgress('Fetch', git.fetchAll)));
   handle('git:pull', (r) => write(r?.repoId, withProgress('Pull', git.pull)));
   handle('git:push', (r) => write(r?.repoId, withProgress('Push', git.push)));

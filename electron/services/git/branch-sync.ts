@@ -201,3 +201,71 @@ export async function pushTag(root: string, name: string, onStderr: Progress): P
     onStderr,
   });
 }
+
+/**
+ * Renomeia a branch local. Com `alsoRemote`, publica o nome novo (com upstream) e apaga o
+ * antigo no remoto, mas só se ele ainda estiver onde o último fetch o viu.
+ */
+export async function renameBranch(
+  root: string,
+  from: string,
+  to: string,
+  alsoRemote: boolean,
+  onStderr: Progress,
+): Promise<void> {
+  await runGit(root, ['check-ref-format', '--branch', to]);
+  const upstream = alsoRemote ? await upstreamOf(root, from) : null;
+  if (upstream && !upstream.configured)
+    throw new GitError(`A branch ${from} não está publicada no remoto.`, 1, ['branch']);
+  const oldRemoteSha = upstream?.ref ? await verify(root, `refs/remotes/${upstream.ref}`) : null;
+
+  await runGit(root, ['branch', '-m', from, to]);
+  if (!upstream?.remote || !upstream.ref) return;
+
+  const remote = upstream.remote;
+  const remoteBranch = upstream.ref.slice(remote.length + 1);
+  const publishNew = () =>
+    runGit(root, ['push', '--progress', '-u', remote, `refs/heads/${to}:refs/heads/${to}`], {
+      onStderr,
+    });
+  /** Só apaga se a branch antiga ainda estiver onde o último fetch a viu. */
+  const deleteOld = (sha: string) =>
+    runGit(
+      root,
+      [
+        'push',
+        '--progress',
+        `--force-with-lease=refs/heads/${remoteBranch}:${sha}`,
+        remote,
+        `:refs/heads/${remoteBranch}`,
+      ],
+      { onStderr },
+    );
+  const changedRemotely = (detail: string) =>
+    new GitError(
+      `${detail}: ${upstream.ref} recebeu commits que você ainda não baixou. ` +
+        'Faça fetch e confira antes de apagá-la.',
+      1,
+      ['push'],
+    );
+
+  // "feature" e "feature/nova" não podem existir juntas no remoto: apaga a antiga primeiro.
+  const nested = to.startsWith(`${remoteBranch}/`) || remoteBranch.startsWith(`${to}/`);
+  if (nested && oldRemoteSha) {
+    try {
+      await deleteOld(oldRemoteSha);
+    } catch {
+      throw changedRemotely(`A branch virou ${to} só localmente`);
+    }
+    await publishNew();
+    return;
+  }
+
+  await publishNew();
+  if (!oldRemoteSha) return;
+  try {
+    await deleteOld(oldRemoteSha);
+  } catch {
+    throw changedRemotely(`A branch virou ${to} e foi publicada, mas a antiga não foi apagada`);
+  }
+}

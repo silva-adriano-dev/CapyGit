@@ -1,9 +1,10 @@
 import { BrowserWindow, dialog, shell, type IpcMainInvokeEvent } from 'electron';
 import type { OpenRepoResult } from '../../shared/types';
 import * as git from '../services/git/git-service';
+import { dontAskPushTo, readProjectSettings } from '../services/repo/project-settings';
 import type { RecentRepos } from '../services/repo/recent-repos';
 import type { RepoRegistry } from '../services/repo/repo-registry';
-import { cloneUrl, text } from '../utils/validate';
+import { cloneUrl, refName, text } from '../utils/validate';
 import { progressReporter } from './emit';
 import { handle } from './handle';
 
@@ -62,6 +63,12 @@ export function registerRepoIpc({ registry, recent }: RepoIpcDependencies): void
   handle('repo:forgetRecent', async (request) => recent.forget(text(request?.path, 'caminho')));
   handle('repo:info', async (request) => git.readRepoInfo(registry.require(request?.repoId)));
   handle('repo:close', async (request) => registry.remove(registry.require(request?.repoId)));
+  handle('repo:settings', async (request) =>
+    readProjectSettings(registry.require(request?.repoId)),
+  );
+  handle('repo:settingsDontAskPush', async (request) =>
+    dontAskPushTo(registry.require(request?.repoId), refName(request?.target, 'branch')),
+  );
   handle('repo:reveal', async (request) => {
     await shell.openPath(registry.require(request?.repoId));
   });

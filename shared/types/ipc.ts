@@ -1,5 +1,6 @@
 import type { AppInfo } from './app-info';
 import type { UpdateState } from './update';
+import type { ProjectSettings } from './project-settings';
 import type {
   BranchSyncStatus,
   CheckoutKind,
@@ -47,6 +48,13 @@ export interface IpcContract {
   'repo:info': { request: RepoRequest; response: RepoInfo };
   'repo:close': { request: RepoRequest; response: void };
   'repo:reveal': { request: RepoRequest; response: void };
+  /** Lê `.git/capygit.json` do repositório (ou o padrão, se não existir). */
+  'repo:settings': { request: RepoRequest; response: ProjectSettings };
+  /** Marca "Não perguntar novamente" para o push a uma branch protegida. */
+  'repo:settingsDontAskPush': {
+    request: RepoRequest & { target: string };
+    response: ProjectSettings;
+  };
 
   'git:log': { request: RepoRequest & { skip: number; limit: number }; response: Commit[] };
   'git:status': { request: RepoRequest; response: StatusResult };
@@ -77,6 +85,11 @@ export interface IpcContract {
   'git:checkout': { request: RepoRequest & { ref: string; kind: CheckoutKind }; response: void };
   'git:branchCreate': {
     request: RepoRequest & { name: string; startPoint?: string; checkout: boolean };
+    response: void;
+  };
+  /** Com `alsoRemote`, publica o nome novo e apaga o antigo no remoto. */
+  'git:branchRename': {
+    request: RepoRequest & { from: string; to: string; alsoRemote: boolean };
     response: void;
   };
   'git:branchDelete': { request: RepoRequest & { name: string; force: boolean }; response: void };
@@ -118,6 +131,8 @@ export interface IpcContract {
   'git:stashApply': { request: RepoRequest & { index: number }; response: void };
   'git:stashDrop': { request: RepoRequest & { index: number }; response: void };
   'git:fetch': { request: RepoRequest; response: void };
+  /** Fetch automático: sem progresso e sem pedir credenciais. */
+  'git:fetchBackground': { request: RepoRequest; response: void };
   'git:pull': { request: RepoRequest; response: void };
   'git:push': { request: RepoRequest; response: void };
 }
@@ -168,6 +183,8 @@ const channels: Record<IpcChannel, true> = {
   'repo:info': true,
   'repo:close': true,
   'repo:reveal': true,
+  'repo:settings': true,
+  'repo:settingsDontAskPush': true,
   'git:log': true,
   'git:status': true,
   'git:refs': true,
@@ -182,6 +199,7 @@ const channels: Record<IpcChannel, true> = {
   'git:commit': true,
   'git:checkout': true,
   'git:branchCreate': true,
+  'git:branchRename': true,
   'git:branchDelete': true,
   'git:tagCreate': true,
   'git:tagPush': true,
@@ -204,6 +222,7 @@ const channels: Record<IpcChannel, true> = {
   'git:stashApply': true,
   'git:stashDrop': true,
   'git:fetch': true,
+  'git:fetchBackground': true,
   'git:pull': true,
   'git:push': true,
 };

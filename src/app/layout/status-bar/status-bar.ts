@@ -2,6 +2,8 @@ import { Component, computed, inject } from '@angular/core';
 import { AppInfoStore, GitAvailability } from '../../core/app-info/app-info.store';
 import { ProgressStore } from '../../core/progress/progress.store';
 import { GitActions } from '../../core/state/git-actions';
+import { CHECK_INTERVALS_S, intervalLabel, RemoteWatch } from '../../core/state/remote-watch';
+import { CdkMenu, CdkMenuItem, CdkMenuTrigger } from '@angular/cdk/menu';
 import { RepositoryStore } from '../../core/state/repository.store';
 import { UpdateStore } from '../../core/update/update.store';
 import { Icon } from '../../shared/icon/icon';
@@ -16,7 +18,7 @@ const GIT_STATUS_LABEL: Readonly<Record<GitAvailability, string>> = {
 
 @Component({
   selector: 'app-status-bar',
-  imports: [Icon],
+  imports: [Icon, CdkMenu, CdkMenuItem, CdkMenuTrigger],
   host: { role: 'status' },
   styleUrl: './status-bar.scss',
   template: `
@@ -30,6 +32,63 @@ const GIT_STATUS_LABEL: Readonly<Record<GitAvailability, string>> = {
       </span>
     }
     <span class="status-bar__spacer"></span>
+    @if (store.repo() && remote.hasRemote()) {
+      <span class="status-bar__remote">
+        <button
+          type="button"
+          class="status-bar__update"
+          [class.status-bar__update--warning]="remote.error()"
+          [title]="remoteTitle()"
+          [disabled]="remote.checking() || actions.isBusy()"
+          (click)="remote.checkNow()"
+        >
+          @if (remote.checking()) {
+            <span class="status-bar__spinner"></span>
+          } @else {
+            <app-icon [name]="remote.error() ? 'warning' : 'refresh'" [size]="12" />
+          }
+          {{ remote.label() }}
+        </button>
+        <button
+          type="button"
+          class="status-bar__update status-bar__more"
+          title="Frequência da verificação automática"
+          aria-label="Frequência da verificação automática"
+          [cdkMenuTriggerFor]="intervalMenu"
+          [cdkMenuPosition]="menuAbove"
+        >
+          <app-icon name="chevron-up" [size]="12" />
+        </button>
+      </span>
+    }
+    <ng-template #intervalMenu>
+      <div class="menu" cdkMenu>
+        <button
+          class="menu__item"
+          cdkMenuItem
+          [disabled]="remote.checking() || actions.isBusy()"
+          (cdkMenuItemTriggered)="remote.checkNow()"
+        >
+          <app-icon name="refresh" [size]="14" /> Verificar agora
+        </button>
+        <div class="menu__separator"></div>
+        <span class="eyebrow menu__label">Verificação automática</span>
+        @for (seconds of intervals; track seconds) {
+          <button
+            class="menu__item"
+            cdkMenuItem
+            (cdkMenuItemTriggered)="remote.setInterval(seconds)"
+          >
+            <app-icon
+              name="check"
+              [size]="14"
+              [style.visibility]="remote.intervalS() === seconds ? 'visible' : 'hidden'"
+            />
+            {{ intervalLabel(seconds) }}
+          </button>
+        }
+      </div>
+    </ng-template>
     @if (activity(); as activity) {
       <span class="status-bar__item status-bar__activity">
         <span class="status-bar__spinner"></span>
@@ -76,7 +135,25 @@ export class StatusBar {
   protected readonly appInfo = inject(AppInfoStore);
   protected readonly store = inject(RepositoryStore);
   private readonly progress = inject(ProgressStore);
-  private readonly actions = inject(GitActions);
+  protected readonly actions = inject(GitActions);
+  protected readonly remote = inject(RemoteWatch);
+  protected readonly intervals = CHECK_INTERVALS_S;
+  protected readonly intervalLabel = intervalLabel;
+  protected readonly menuAbove = [
+    { originX: 'end', originY: 'top', overlayX: 'end', overlayY: 'bottom', offsetY: -4 },
+  ] as const;
+  protected readonly remoteTitle = computed(() => {
+    const error = this.remote.error();
+    const next = this.remote.nextCheckIn();
+    const interval = this.remote.intervalS();
+    const how =
+      'O CapyGit busca novidades do remoto ao abrir a aba, ao voltar para a janela' +
+      (interval ? ` e ${intervalLabel(interval).toLowerCase()} com a janela aberta.` : '.') +
+      (next !== null ? ` Próxima verificação em ${next} s.` : '');
+    return error
+      ? `A verificação automática falhou: ${error}\nClique para tentar de novo (pode pedir usuário e senha).`
+      : `${how}\nClique para verificar agora.`;
+  });
   protected readonly updates = inject(UpdateStore);
 
   protected readonly downloading = computed(() => {

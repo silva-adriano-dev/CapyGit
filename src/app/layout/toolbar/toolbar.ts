@@ -1,6 +1,7 @@
 import { Component, computed, inject } from '@angular/core';
 import { CdkMenu, CdkMenuItem, CdkMenuTrigger } from '@angular/cdk/menu';
 import { GitActions } from '../../core/state/git-actions';
+import { RemoteWatch } from '../../core/state/remote-watch';
 import { RepositoryStore } from '../../core/state/repository.store';
 import { ThemePreference, ThemeService } from '../../core/theme/theme.service';
 import { Icon } from '../../shared/icon/icon';
@@ -62,7 +63,7 @@ const THEME: Readonly<Record<ThemePreference, { label: string; icon: IconName }>
           class="toolbar__action"
           [disabled]="!canSync()"
           title="Buscar alterações de todos os remotos"
-          (click)="actions.fetch()"
+          (click)="remote.checkNow()"
         >
           <app-icon name="refresh" [size]="18" /><span>Fetch</span>
         </button>
@@ -201,6 +202,7 @@ const THEME: Readonly<Record<ThemePreference, { label: string; icon: IconName }>
 export class Toolbar {
   protected readonly store = inject(RepositoryStore);
   protected readonly actions = inject(GitActions);
+  protected readonly remote = inject(RemoteWatch);
   protected readonly themeService = inject(ThemeService);
 
   protected readonly repo = this.store.repo;

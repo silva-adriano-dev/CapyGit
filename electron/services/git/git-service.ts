@@ -405,6 +405,14 @@ export async function fetchAll(root: string, onStderr: (chunk: string) => void):
   await runGit(root, ['fetch', '--all', '--prune', '--progress'], { onStderr });
 }
 
+/** Busca de todos os remotos sem perguntar nada; falha rápido se precisar de credenciais. */
+export async function fetchInBackground(root: string): Promise<void> {
+  await runGit(root, ['fetch', '--all', '--prune', '--quiet'], {
+    interactive: false,
+    timeoutMs: 90_000,
+  });
+}
+
 export async function pull(root: string, onStderr: (chunk: string) => void): Promise<void> {
   await runGit(root, ['pull', '--no-edit', '--progress'], { onStderr });
 }
