@@ -1,6 +1,6 @@
 {
   "name": "capygit",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "scripts": {
     "ng": "ng",
     "start": "concurrently -k -n web,electron -c auto \"ng serve\" \"npm:electron:dev\"",
