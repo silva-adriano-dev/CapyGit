@@ -35,7 +35,8 @@ export interface BranchTreeOptions<T> {
 
 /**
  * Agrupa as branches em pastas pelos segmentos separados por `/` e devolve as linhas visíveis,
- * já na ordem de exibição: pastas antes das branches, cada grupo em ordem alfabética.
+ * já na ordem de exibição: branches soltas (como `main`) antes das pastas, cada grupo em
+ * ordem alfabética.
  */
 export function branchTreeRows<T>(
   items: readonly T[],
@@ -66,6 +67,9 @@ function flatten<T>(
   options: BranchTreeOptions<T>,
 ): BranchTreeRow<T>[] {
   const rows: BranchTreeRow<T>[] = [];
+  for (const leaf of [...folder.leaves].sort((a, b) => a.label.localeCompare(b.label))) {
+    rows.push({ kind: 'branch', item: leaf.item, label: leaf.label, depth });
+  }
   for (const [name, child] of [...folder.folders].sort(([a], [b]) => a.localeCompare(b))) {
     const path = parentPath ? `${parentPath}/${name}` : name;
     const open = options.isOpen(path);
@@ -80,9 +84,6 @@ function flatten<T>(
       containsCurrent: leaves.some((leaf) => options.isCurrent?.(leaf) ?? false),
     });
     if (open) rows.push(...flatten(child, path, depth + 1, options));
-  }
-  for (const leaf of [...folder.leaves].sort((a, b) => a.label.localeCompare(b.label))) {
-    rows.push({ kind: 'branch', item: leaf.item, label: leaf.label, depth });
   }
   return rows;
 }

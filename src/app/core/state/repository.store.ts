@@ -59,6 +59,8 @@ export class RepositoryStore {
   readonly status = signal<StatusResult | null>(null);
   readonly refs = signal<RepoRefs | null>(null);
   readonly selection = signal<Selection | null>(null);
+  /** Muda a cada pedido para mostrar um commit na árvore, mesmo que ele já esteja selecionado. */
+  readonly revealRequest = signal(0);
   readonly detail = signal<CommitDetail | null>(null);
   readonly diffRequest = signal<DiffRequest | null>(null);
   /** Arquivo aberto no resolvedor de conflitos (no lugar da árvore). */
@@ -268,6 +270,7 @@ export class RepositoryStore {
       return;
     }
     await this.select({ kind: 'commit', sha });
+    this.revealRequest.update((count) => count + 1);
   }
 
   async select(selection: Selection): Promise<void> {

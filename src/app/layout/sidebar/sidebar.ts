@@ -1,4 +1,14 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import {
+  afterNextRender,
+  Component,
+  computed,
+  effect,
+  ElementRef,
+  inject,
+  Injector,
+  signal,
+  untracked,
+} from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { CdkContextMenuTrigger, CdkMenu, CdkMenuItem } from '@angular/cdk/menu';
 import type { Branch } from '../../../../shared/types';
@@ -10,6 +20,18 @@ import { Icon } from '../../shared/icon/icon';
 import { branchTreeRows } from './branch-tree';
 
 type SectionId = 'local' | 'remote' | 'pull-requests' | 'tags' | 'stashes' | 'submodules';
+
+const OPEN_SECTIONS_KEY = 'capygit.secoesAbertas';
+
+function loadOpenSections(): ReadonlySet<SectionId> {
+  try {
+    const saved: unknown = JSON.parse(localStorage.getItem(OPEN_SECTIONS_KEY) ?? 'null');
+    if (Array.isArray(saved)) return new Set(saved as SectionId[]);
+  } catch {
+    // Valor corrompido: volta ao padrão.
+  }
+  return new Set(['local']);
+}
 
 /** Branches, remotos, tags e stashes do repositório (B1, B3, T2) com filtro (B8). */
 @Component({
@@ -31,21 +53,17 @@ type SectionId = 'local' | 'remote' | 'pull-requests' | 'tags' | 'stashes' | 'su
 
     <nav class="sidebar__sections" aria-label="Navegação do repositório">
       <!-- Local -->
-      <section>
+      <section class="sidebar__section">
         <button
           type="button"
           class="sidebar__header"
           [attr.aria-expanded]="isOpen('local')"
           (click)="toggle('local')"
         >
-          <app-icon
-            class="sidebar__chevron"
-            [name]="isOpen('local') ? 'chevron-down' : 'chevron-right'"
-            [size]="13"
-          />
-          <app-icon name="monitor" [size]="15" />
+          <app-icon class="sidebar__section-icon" name="monitor" [size]="12" />
           <span class="sidebar__title">Local</span>
-          <span class="badge">{{ local().length }}</span>
+          <span class="sidebar__total">{{ local().length }}</span>
+          <app-icon class="sidebar__toggle" name="chevron-right" [size]="11" />
         </button>
         @if (isOpen('local')) {
           @for (row of localRows(); track row.kind === 'folder' ? 'd:' + row.path : row.item.name) {
@@ -60,6 +78,7 @@ type SectionId = 'local' | 'remote' | 'pull-requests' | 'tags' | 'stashes' | 'su
                 class="sidebar__item"
                 [style.--depth]="row.depth"
                 [class.sidebar__item--current]="branch.isCurrent"
+                [class.sidebar__item--selected]="branch.sha === selectedSha()"
                 [title]="branchTitle(branch)"
                 (click)="selectCommit(branch.sha)"
                 (dblclick)="!branch.isCurrent && actions.checkout(branch.name, 'local')"
@@ -92,21 +111,17 @@ type SectionId = 'local' | 'remote' | 'pull-requests' | 'tags' | 'stashes' | 'su
       </section>
 
       <!-- Remotos -->
-      <section>
+      <section class="sidebar__section">
         <button
           type="button"
           class="sidebar__header"
           [attr.aria-expanded]="isOpen('remote')"
           (click)="toggle('remote')"
         >
-          <app-icon
-            class="sidebar__chevron"
-            [name]="isOpen('remote') ? 'chevron-down' : 'chevron-right'"
-            [size]="13"
-          />
-          <app-icon name="cloud" [size]="15" />
+          <app-icon class="sidebar__section-icon" name="cloud" [size]="12" />
           <span class="sidebar__title">Remote</span>
-          <span class="badge">{{ remoteCount() }}</span>
+          <span class="sidebar__total">{{ remoteCount() }}</span>
+          <app-icon class="sidebar__toggle" name="chevron-right" [size]="11" />
         </button>
         @if (isOpen('remote')) {
           @for (group of remoteGroups(); track group.name) {
@@ -127,6 +142,7 @@ type SectionId = 'local' | 'remote' | 'pull-requests' | 'tags' | 'stashes' | 'su
                   type="button"
                   class="sidebar__item"
                   [style.--depth]="row.depth + 1"
+                  [class.sidebar__item--selected]="row.item.sha === selectedSha()"
                   [title]="row.item.name + ' — duplo clique para checkout (cria a branch local)'"
                   (click)="selectCommit(row.item.sha)"
                   (dblclick)="actions.checkout(row.item.name, 'remote')"
@@ -150,20 +166,16 @@ type SectionId = 'local' | 'remote' | 'pull-requests' | 'tags' | 'stashes' | 'su
       </section>
 
       <!-- Pull requests -->
-      <section>
+      <section class="sidebar__section">
         <button
           type="button"
           class="sidebar__header"
           [attr.aria-expanded]="isOpen('pull-requests')"
           (click)="toggle('pull-requests')"
         >
-          <app-icon
-            class="sidebar__chevron"
-            [name]="isOpen('pull-requests') ? 'chevron-down' : 'chevron-right'"
-            [size]="13"
-          />
-          <app-icon name="pull-request" [size]="15" />
+          <app-icon class="sidebar__section-icon" name="pull-request" [size]="12" />
           <span class="sidebar__title">Pull requests</span>
+          <app-icon class="sidebar__toggle" name="chevron-right" [size]="11" />
         </button>
         @if (isOpen('pull-requests')) {
           <p class="sidebar__empty">Conecte uma conta GitHub/GitLab (Fase 6).</p>
@@ -171,27 +183,24 @@ type SectionId = 'local' | 'remote' | 'pull-requests' | 'tags' | 'stashes' | 'su
       </section>
 
       <!-- Tags -->
-      <section>
+      <section class="sidebar__section">
         <button
           type="button"
           class="sidebar__header"
           [attr.aria-expanded]="isOpen('tags')"
           (click)="toggle('tags')"
         >
-          <app-icon
-            class="sidebar__chevron"
-            [name]="isOpen('tags') ? 'chevron-down' : 'chevron-right'"
-            [size]="13"
-          />
-          <app-icon name="tag" [size]="15" />
+          <app-icon class="sidebar__section-icon" name="tag" [size]="12" />
           <span class="sidebar__title">Tags</span>
-          <span class="badge">{{ tags().length }}</span>
+          <span class="sidebar__total">{{ tags().length }}</span>
+          <app-icon class="sidebar__toggle" name="chevron-right" [size]="11" />
         </button>
         @if (isOpen('tags')) {
           @for (tag of tags(); track tag.name) {
             <button
               type="button"
               class="sidebar__item"
+              [class.sidebar__item--selected]="tag.sha === selectedSha()"
               (click)="selectCommit(tag.sha)"
               [cdkContextMenuTriggerFor]="tagMenu"
               [cdkContextMenuTriggerData]="{ $implicit: tag }"
@@ -206,21 +215,17 @@ type SectionId = 'local' | 'remote' | 'pull-requests' | 'tags' | 'stashes' | 'su
       </section>
 
       <!-- Stashes -->
-      <section>
+      <section class="sidebar__section">
         <button
           type="button"
           class="sidebar__header"
           [attr.aria-expanded]="isOpen('stashes')"
           (click)="toggle('stashes')"
         >
-          <app-icon
-            class="sidebar__chevron"
-            [name]="isOpen('stashes') ? 'chevron-down' : 'chevron-right'"
-            [size]="13"
-          />
-          <app-icon name="archive" [size]="15" />
+          <app-icon class="sidebar__section-icon" name="archive" [size]="12" />
           <span class="sidebar__title">Stashes</span>
-          <span class="badge">{{ stashes().length }}</span>
+          <span class="sidebar__total">{{ stashes().length }}</span>
+          <app-icon class="sidebar__toggle" name="chevron-right" [size]="11" />
         </button>
         @if (isOpen('stashes')) {
           @for (stash of stashes(); track stash.sha) {
@@ -242,20 +247,16 @@ type SectionId = 'local' | 'remote' | 'pull-requests' | 'tags' | 'stashes' | 'su
       </section>
 
       <!-- Submódulos -->
-      <section>
+      <section class="sidebar__section">
         <button
           type="button"
           class="sidebar__header"
           [attr.aria-expanded]="isOpen('submodules')"
           (click)="toggle('submodules')"
         >
-          <app-icon
-            class="sidebar__chevron"
-            [name]="isOpen('submodules') ? 'chevron-down' : 'chevron-right'"
-            [size]="13"
-          />
-          <app-icon name="package" [size]="15" />
+          <app-icon class="sidebar__section-icon" name="package" [size]="12" />
           <span class="sidebar__title">Submódulos</span>
+          <app-icon class="sidebar__toggle" name="chevron-right" [size]="11" />
         </button>
         @if (isOpen('submodules')) {
           <p class="sidebar__empty">Suporte a submódulos chega depois da 1.0.</p>
@@ -466,9 +467,8 @@ export class Sidebar {
   }
 
   protected readonly filter = signal('');
-  private readonly openSections = signal<ReadonlySet<SectionId>>(
-    new Set(['local', 'remote', 'tags', 'stashes']),
-  );
+  /** Na primeira vez só Local vem aberta; depois, fica como o usuário deixou. */
+  private readonly openSections = signal<ReadonlySet<SectionId>>(loadOpenSections());
 
   /** Pastas de branch abertas, por escopo (`local:feature`, `remote:origin:feature`). */
   private readonly openFolders = signal<ReadonlySet<string>>(new Set());
@@ -476,6 +476,46 @@ export class Sidebar {
   private readonly matches = (name: string) =>
     name.toLowerCase().includes(this.filter().trim().toLowerCase());
   private readonly filtering = computed(() => this.filter().trim() !== '');
+
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly injector = inject(Injector);
+
+  /** Commit selecionado na árvore: as branches e tags que apontam para ele ganham destaque. */
+  protected readonly selectedSha = computed(() => {
+    const selection = this.store.selection();
+    return selection?.kind === 'commit' ? selection.sha : null;
+  });
+
+  constructor() {
+    // Abre as pastas onde estão as branches do commit selecionado e rola a lista até elas.
+    effect(() => {
+      const sha = this.selectedSha();
+      if (!sha) return;
+      untracked(() => this.revealInSidebar(sha));
+    });
+  }
+
+  private revealInSidebar(sha: string): void {
+    const keys: string[] = [];
+    for (const branch of this.store.localBranches()) {
+      if (branch.sha === sha) keys.push(...folderKeys('local', branch.name));
+    }
+    for (const branch of this.store.remoteBranches()) {
+      if (branch.sha !== sha || !branch.remote) continue;
+      const name = branch.name.slice(branch.remote.length + 1);
+      keys.push(...folderKeys(`remote:${branch.remote}`, name));
+    }
+    if (keys.some((key) => !this.openFolders().has(key))) {
+      this.openFolders.update((open) => new Set([...open, ...keys]));
+    }
+    afterNextRender(
+      () =>
+        this.host.nativeElement
+          .querySelector('.sidebar__item--selected')
+          ?.scrollIntoView({ block: 'nearest' }),
+      { injector: this.injector },
+    );
+  }
 
   protected readonly local = computed(() =>
     this.store.localBranches().filter((branch) => this.matches(branch.name)),
@@ -528,6 +568,7 @@ export class Sidebar {
       if (!next.delete(id)) next.add(id);
       return next;
     });
+    localStorage.setItem(OPEN_SECTIONS_KEY, JSON.stringify([...this.openSections()]));
   }
 
   /** Pastas começam fechadas; enquanto há filtro, todas abrem para mostrar o que casou. */
@@ -556,4 +597,10 @@ export class Sidebar {
         : 'sem upstream';
     return `${branch.name} — ${upstream}${branch.isCurrent ? ' (atual)' : ' — duplo clique para checkout'}`;
   }
+}
+
+/** Chaves das pastas que contêm a branch: `feature/auth/token` → `feature`, `feature/auth`. */
+function folderKeys(scope: string, name: string): string[] {
+  const segments = name.split('/').slice(0, -1);
+  return segments.map((_, index) => `${scope}:${segments.slice(0, index + 1).join('/')}`);
 }

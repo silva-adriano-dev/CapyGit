@@ -211,6 +211,22 @@ const LOAD_MORE_THRESHOLD = 80;
             >
               <app-icon name="pencil" [size]="14" /> Renomear branch {{ ref.name }}
             </button>
+            <button
+              class="menu__item"
+              cdkMenuItem
+              [disabled]="!!actions.busy()"
+              (cdkMenuItemTriggered)="actions.pullBranch(ref.name)"
+            >
+              <app-icon name="arrow-down" [size]="14" /> Pull de {{ ref.name }}
+            </button>
+            <button
+              class="menu__item"
+              cdkMenuItem
+              [disabled]="!!actions.busy()"
+              (cdkMenuItemTriggered)="actions.pushBranch(ref.name)"
+            >
+              <app-icon name="arrow-up" [size]="14" /> Push de {{ ref.name }}
+            </button>
           }
           @if (ref.type === 'tag') {
             <button
@@ -317,9 +333,11 @@ export class CommitGraph {
   });
 
   constructor() {
-    // Quando a seleção vem de fora (branch ou tag na barra lateral), rola a árvore até a linha.
+    // Quando a seleção vem de fora (branch ou tag na barra lateral), rola a árvore até a linha,
+    // inclusive ao clicar de novo na mesma branch depois de rolar a árvore para longe.
     effect(() => {
       const key = this.selectedKey();
+      this.store.revealRequest();
       if (!key) return;
       const index = untracked(() => this.items().findIndex((item) => item.key === key));
       if (index < 0) return;
