@@ -47,18 +47,19 @@ describe('configurações do projeto em .git/capygit.json', () => {
     const file = join(root, '.git', 'capygit.json');
     await dontAskPushTo(root, 'develop');
     await writeJenkinsJobs(root, [
-      { job: 'loja/api', branch: 'develop', origin: 'automatic' },
-      { job: 'loja/deploy', branch: 'master', origin: 'manual' },
+      { job: 'loja/api', branch: 'develop', origin: 'automatic', visible: true },
+      { job: 'loja/deploy', branch: 'master', origin: 'manual', visible: false },
     ]);
     const saved = JSON.parse(readFileSync(file, 'utf8'));
     expect(saved.push.naoPerguntar).toEqual(['develop']);
     expect(saved.jenkins.jobs).toEqual([
       { job: 'loja/api', branch: 'develop', origem: 'automatico' },
-      { job: 'loja/deploy', branch: 'master', origem: 'manual' },
+      { job: 'loja/deploy', branch: 'master', origem: 'manual', exibir: false },
     ]);
 
     saved.jenkins.jobs.push({ job: 'loja/api', branch: 'master', origem: 'manual' });
     writeFileSync(file, JSON.stringify(saved));
+    expect((await readJenkinsJobs(root)).map((job) => job.visible)).toEqual([true, false]);
     expect((await readJenkinsJobs(root)).map((job) => job.job)).toEqual([
       'loja/api',
       'loja/deploy',

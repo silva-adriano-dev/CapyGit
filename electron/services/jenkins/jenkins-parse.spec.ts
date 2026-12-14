@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   branchName,
+  cleanConsole,
+  parseRuns,
   interestingStage,
   matchJobs,
   normalizeGitUrl,
@@ -95,5 +97,79 @@ describe('interestingStage', () => {
     expect(interestingStage({ stages })).toEqual({ name: 'Deploy', status: 'IN_PROGRESS' });
     expect(interestingStage({ stages: stages.slice(0, 2) })?.name).toBe('Testes');
     expect(interestingStage({ stages: stages.slice(0, 1) })).toBeNull();
+  });
+});
+
+describe('detecção mais tolerante', () => {
+  it('acha o repositório com outro endereço do servidor e pelo último build com sucesso', () => {
+    const jobs: RawJob[] = [
+      {
+        name: 'P-EKS-MaxRoteirizador-TST-angular',
+        // Último build falhou antes do checkout; o último com sucesso tem os dados do Git.
+        lastBuild: { number: 30, result: 'FAILURE', actions: [{}] },
+        lastCompletedBuild: { actions: [{}] },
+        lastSuccessfulBuild: {
+          actions: [git('http://10.0.0.7:8929/max/roteirizador-front.git', 'origin/develop-teste')],
+        },
+      },
+      {
+        name: 'outro-grupo',
+        lastBuild: {
+          number: 1,
+          actions: [git('https://gitlab.empresa/x/roteirizador-front', 'origin/master')],
+        },
+      },
+    ];
+    const matched = matchJobs(
+      jobs,
+      ['git@gitlab.empresa.com:max/roteirizador-front.git'],
+      ['origin'],
+    );
+    expect(matched.map((job) => [job.path.join('/'), job.branch])).toEqual([
+      ['P-EKS-MaxRoteirizador-TST-angular', 'develop-teste'],
+    ]);
+  });
+});
+
+describe('etapas e console', () => {
+  it('lê os últimos builds com as etapas', () => {
+    const runs = parseRuns(
+      [
+        {
+          id: '12',
+          status: 'IN_PROGRESS',
+          startTimeMillis: 1000,
+          durationMillis: 5000,
+          stages: [
+            {
+              id: '6',
+              name: 'Build',
+              status: 'SUCCESS',
+              startTimeMillis: 1000,
+              durationMillis: 3000,
+            },
+          ],
+        },
+        { id: 'x' },
+      ],
+      'https://jenkins/job/a/',
+      5,
+    );
+    expect(runs).toEqual([
+      {
+        number: 12,
+        url: 'https://jenkins/job/a/12/',
+        status: 'IN_PROGRESS',
+        startTime: 1000,
+        duration: 5000,
+        stages: [{ id: '6', name: 'Build', status: 'SUCCESS', startTime: 1000, duration: 3000 }],
+      },
+    ]);
+  });
+
+  it('limpa cores e anotações do console', () => {
+    const esc = String.fromCharCode(27);
+    const raw = `${esc}[8mha:AAAA${esc}[0m[Pipeline] sh\n${esc}[31mERRO${esc}[0m: falhou`;
+    expect(cleanConsole(raw)).toBe('[Pipeline] sh\nERRO: falhou');
   });
 });

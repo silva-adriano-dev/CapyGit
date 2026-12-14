@@ -9,6 +9,19 @@
   padding: 14px;
 }
 
+.detail__stash {
+  display: grid;
+  gap: 8px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid color-mix(in srgb, var(--capy-border) 60%, transparent);
+}
+
+.detail__stash-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
 .detail__sha {
   display: flex;
   flex-wrap: wrap;

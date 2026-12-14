@@ -57,13 +57,16 @@ export class JenkinsStore {
   readonly loading = signal(false);
   readonly checkedAt = signal<number | null>(null);
 
-  readonly groups = computed(() => groupByBranch(this.lastJobs()));
+  /** Todos os jobs do repositório, inclusive os escondidos (para "Gerenciar jobs"). */
+  readonly allJobs = this.lastJobs.asReadonly();
+  readonly groups = computed(() => groupByBranch(this.lastJobs().filter((job) => job.visible)));
   readonly unreachable = computed(() => {
     const status = this.status();
     return status?.kind === 'unreachable' ? status.message : null;
   });
 
   private inFlight = false;
+  private readonly repoId = computed(() => this.repository.repo()?.id ?? null);
 
   constructor() {
     const timer = setInterval(() => {
@@ -79,9 +82,10 @@ export class JenkinsStore {
       document.removeEventListener('visibilitychange', onVisible);
     });
 
-    // Trocar de repositório limpa a lista e consulta na hora.
+    // Trocar de repositório limpa a lista e consulta na hora. Depende só do id: as recargas
+    // do mesmo repositório (depois de fetch, commit…) não podem apagar as abas do Jenkins.
     effect(() => {
-      const repoId = this.repository.repo()?.id ?? null;
+      const repoId = this.repoId();
       untracked(() => {
         this.status.set(null);
         this.lastJobs.set([]);
@@ -134,6 +138,25 @@ export class JenkinsStore {
     if (!repoId) return;
     await this.api.invoke('jenkins:removeJob', { repoId, job });
     await this.refreshNow();
+  }
+
+  async setVisible(job: string, visible: boolean): Promise<void> {
+    const repoId = this.repository.repo()?.id;
+    if (!repoId) return;
+    // Muda na tela na hora; a consulta seguinte confirma o que foi gravado.
+    this.lastJobs.update((jobs) =>
+      jobs.map((item) => (item.name === job ? { ...item, visible } : item)),
+    );
+    await this.api.invoke('jenkins:setVisible', { repoId, job, visible });
+    await this.refreshNow();
+  }
+
+  runs(jobUrl: string) {
+    return this.api.invoke('jenkins:runs', { jobUrl });
+  }
+
+  log(buildUrl: string) {
+    return this.api.invoke('jenkins:log', { buildUrl });
   }
 
   /** Grava num arquivo os jobs de todos os repositórios recentes. */

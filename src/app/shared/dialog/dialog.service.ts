@@ -6,6 +6,7 @@ import type { ConfirmDialogData } from './confirm-dialog';
 import type { PromptDialogData } from './prompt-dialog';
 import type { ProtectedPushDialogData, ProtectedPushDialogResult } from './protected-push-dialog';
 import type { TagDialogData, TagDialogResult } from './tag-dialog';
+import type { JenkinsLogDialogData } from '../../features/jenkins/jenkins-log-dialog';
 
 @Injectable({ providedIn: 'root' })
 export class DialogService {
@@ -62,6 +63,20 @@ export class DialogService {
   async jenkinsAddJob(): Promise<void> {
     const { JenkinsAddJobDialog } = await import('../../features/jenkins/jenkins-add-job-dialog');
     const ref = this.dialog.open(JenkinsAddJobDialog, { panelClass: 'dialog-panel' });
+    await firstValueFrom(ref.closed);
+  }
+
+  /** Console de um build do Jenkins, acompanhando ao vivo enquanto roda. */
+  async jenkinsLog(data: JenkinsLogDialogData): Promise<void> {
+    const { JenkinsLogDialog } = await import('../../features/jenkins/jenkins-log-dialog');
+    const ref = this.dialog.open(JenkinsLogDialog, { data, panelClass: 'dialog-panel' });
+    await firstValueFrom(ref.closed);
+  }
+
+  /** Todos os jobs do repositório: quais aparecem e os últimos builds de cada um. */
+  async jenkinsManage(): Promise<void> {
+    const { JenkinsManageDialog } = await import('../../features/jenkins/jenkins-manage-dialog');
+    const ref = this.dialog.open(JenkinsManageDialog, { panelClass: 'dialog-panel' });
     await firstValueFrom(ref.closed);
   }
 

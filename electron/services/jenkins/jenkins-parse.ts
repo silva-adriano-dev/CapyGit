@@ -1,12 +1,19 @@
-import type { JenkinsResult, JenkinsStage } from '../../../shared/types';
+import type {
+  JenkinsResult,
+  JenkinsRun,
+  JenkinsStage,
+  JenkinsStageDetail,
+} from '../../../shared/types';
 
 /** Campos pedidos ao Jenkins para cada build: o necessário para a lista e para achar a branch. */
 const GIT_ACTIONS = 'actions[remoteUrls,lastBuiltRevision[branch[name]]]';
 const BUILD_FIELDS = `number,result,building,timestamp,duration,estimatedDuration,${GIT_ACTIONS}`;
-const JOB_FIELDS = `name,_class,lastBuild[${BUILD_FIELDS}],lastCompletedBuild[${GIT_ACTIONS}]`;
+const JOB_FIELDS =
+  `name,_class,lastBuild[${BUILD_FIELDS}],lastCompletedBuild[${GIT_ACTIONS}],` +
+  `lastSuccessfulBuild[${GIT_ACTIONS}]`;
 
-/** Árvore de jobs em uma única chamada, entrando em até três níveis de pastas. */
-export const JOBS_TREE = `jobs[${JOB_FIELDS},jobs[${JOB_FIELDS},jobs[${JOB_FIELDS}]]]`;
+/** Árvore de jobs em uma única chamada, entrando em até quatro níveis de pastas. */
+export const JOBS_TREE = `jobs[${JOB_FIELDS},jobs[${JOB_FIELDS},jobs[${JOB_FIELDS},jobs[${JOB_FIELDS}]]]]`;
 
 interface RawAction {
   readonly remoteUrls?: unknown;
@@ -28,6 +35,7 @@ export interface RawJob {
   readonly _class?: unknown;
   readonly lastBuild?: RawBuild | null;
   readonly lastCompletedBuild?: RawBuild | null;
+  readonly lastSuccessfulBuild?: RawBuild | null;
   readonly jobs?: readonly RawJob[];
 }
 
@@ -69,6 +77,30 @@ export function normalizeGitUrl(url: string): string {
     .replace(/\.git$/, '');
 }
 
+/** `gitlab.empresa/grupo/projeto` → `grupo/projeto`. */
+function repoPath(normalized: string): string {
+  return normalized.slice(normalized.indexOf('/') + 1);
+}
+
+/** Remotos do repositório prontos para comparar com as URLs que o Jenkins registrou. */
+export interface RepoMatcher {
+  readonly urls: ReadonlySet<string>;
+  /** `grupo/projeto`, para quando o Jenkins usa outro endereço do mesmo servidor (IP, alias). */
+  readonly paths: ReadonlySet<string>;
+}
+
+export function repoMatcher(remoteUrls: readonly string[]): RepoMatcher {
+  const urls = new Set(remoteUrls.map(normalizeGitUrl));
+  // Só caminhos com grupo e projeto: `projeto` sozinho poderia coincidir com outro repositório.
+  const paths = new Set([...urls].map(repoPath).filter((path) => path.includes('/')));
+  return { urls, paths };
+}
+
+export function sameRepository(url: string, matcher: RepoMatcher): boolean {
+  const normalized = normalizeGitUrl(url);
+  return matcher.urls.has(normalized) || matcher.paths.has(repoPath(normalized));
+}
+
 /** `refs/remotes/origin/develop`, `origin/develop` ou `refs/heads/develop` → `develop`. */
 export function branchName(raw: string, remotes: readonly string[]): string {
   let name = raw.replace(/^refs\/remotes\//, '').replace(/^refs\/heads\//, '');
@@ -87,13 +119,13 @@ export function branchName(raw: string, remotes: readonly string[]): string {
  */
 function gitBranch(
   build: RawBuild | null | undefined,
-  repoUrls: ReadonlySet<string>,
+  matcher: RepoMatcher,
   remotes: readonly string[],
 ): { matches: boolean; branch: string | null } {
   let matches = false;
   for (const action of build?.actions ?? []) {
     const urls = Array.isArray(action?.remoteUrls) ? action.remoteUrls : [];
-    if (!urls.some((url) => typeof url === 'string' && repoUrls.has(normalizeGitUrl(url)))) {
+    if (!urls.some((url) => typeof url === 'string' && sameRepository(url, matcher))) {
       continue;
     }
     matches = true;
@@ -114,7 +146,7 @@ export function matchJobs(
   remoteNames: readonly string[],
   parent: readonly string[] = [],
 ): MatchedJob[] {
-  const repoUrls = new Set(repoRemoteUrls.map(normalizeGitUrl));
+  const matcher = repoMatcher(repoRemoteUrls);
   const matched: MatchedJob[] = [];
   for (const job of jobs ?? []) {
     if (typeof job.name !== 'string') continue;
@@ -123,11 +155,14 @@ export function matchJobs(
       matched.push(...matchJobs(job.jobs, repoRemoteUrls, remoteNames, path));
       continue;
     }
-    // O build em andamento pode ainda não ter feito o checkout: vale o último completo.
-    const last = gitBranch(job.lastBuild, repoUrls, remoteNames);
-    const completed = gitBranch(job.lastCompletedBuild, repoUrls, remoteNames);
-    if (!last.matches && !completed.matches) continue;
-    matched.push({ path, branch: last.branch ?? completed.branch, lastBuild: summarize(job) });
+    // O build em andamento (ou um que falhou antes do checkout) pode não ter os dados do Git:
+    // vale o último completo e, por fim, o último com sucesso.
+    const found = [job.lastBuild, job.lastCompletedBuild, job.lastSuccessfulBuild].map((build) =>
+      gitBranch(build, matcher, remoteNames),
+    );
+    if (!found.some((item) => item.matches)) continue;
+    const branch = found.find((item) => item.branch)?.branch ?? null;
+    matched.push({ path, branch, lastBuild: summarize(job) });
   }
   return matched;
 }
@@ -196,4 +231,56 @@ export function interestingStage(describe: RawDescribe | null): JenkinsStage | n
     stages.find((stage) => RUNNING.includes(stage.status)) ??
     stages.find((stage) => BROKEN.includes(stage.status));
   return pick ? { name: pick.name, status: pick.status } : null;
+}
+
+interface RawStage {
+  readonly id?: unknown;
+  readonly name?: unknown;
+  readonly status?: unknown;
+  readonly startTimeMillis?: unknown;
+  readonly durationMillis?: unknown;
+}
+
+/** Etapas de `wfapi/describe` (ou de um item de `wfapi/runs`), na ordem do pipeline. */
+export function stageDetails(
+  describe: { stages?: readonly RawStage[] } | null,
+): JenkinsStageDetail[] {
+  return (describe?.stages ?? [])
+    .filter((stage) => typeof stage.name === 'string' && typeof stage.status === 'string')
+    .map((stage) => ({
+      id: String(stage.id ?? stage.name),
+      name: stage.name as string,
+      status: stage.status as string,
+      startTime: number(stage.startTimeMillis),
+      duration: number(stage.durationMillis),
+    }));
+}
+
+interface RawRun extends RawStage {
+  readonly stages?: readonly RawStage[];
+}
+
+/** Últimos builds de `wfapi/runs`, com as etapas de cada um. */
+export function parseRuns(runs: unknown, jobUrl: string, limit: number): JenkinsRun[] {
+  if (!Array.isArray(runs)) return [];
+  return (runs as RawRun[])
+    .filter((run) => /^\d+$/.test(String(run.id)))
+    .slice(0, limit)
+    .map((run) => ({
+      number: Number(run.id),
+      url: `${jobUrl}${String(run.id)}/`,
+      status: typeof run.status === 'string' ? run.status : 'NOT_EXECUTED',
+      startTime: number(run.startTimeMillis),
+      duration: number(run.durationMillis),
+      stages: stageDetails(run),
+    }));
+}
+
+/** Tira as cores ANSI e as anotações escondidas que alguns plugins põem no console. */
+const ESC = String.fromCharCode(27);
+const HIDDEN_NOTE = new RegExp(`${ESC}\\[8mha:[^${ESC}]*${ESC}\\[0m`, 'g');
+const ANSI = new RegExp(`${ESC}\\[[0-9;]*[A-Za-z]`, 'g');
+
+export function cleanConsole(text: string): string {
+  return text.replace(HIDDEN_NOTE, '').replace(ANSI, '');
 }

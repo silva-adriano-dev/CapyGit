@@ -257,6 +257,11 @@ export function registerGitIpc({ registry, queue }: GitIpcDependencies): void {
   handle('git:stashDrop', (r) =>
     write(r?.repoId, (root) => git.stashCommand(root, 'drop', validate.index(r?.index))),
   );
+  handle('git:stashRename', (r) =>
+    write(r?.repoId, (root) =>
+      git.stashRename(root, validate.index(r?.index), validate.text(r?.message, 'mensagem')),
+    ),
+  );
   handle('git:fetchBackground', (r) => write(r?.repoId, git.fetchInBackground));
   handle('git:fetch', (r) => write(r?.repoId, withProgress('Fetch', git.fetchAll)));
   handle('git:pull', (r) => write(r?.repoId, withProgress('Pull', git.pull)));

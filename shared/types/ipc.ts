@@ -5,6 +5,8 @@ import type {
   JenkinsConfigInput,
   JenkinsConfigView,
   JenkinsExportResult,
+  JenkinsLog,
+  JenkinsRun,
   JenkinsStatus,
   JenkinsTestResult,
 } from './jenkins';
@@ -137,6 +139,10 @@ export interface IpcContract {
   'git:stashPop': { request: RepoRequest & { index: number }; response: void };
   'git:stashApply': { request: RepoRequest & { index: number }; response: void };
   'git:stashDrop': { request: RepoRequest & { index: number }; response: void };
+  'git:stashRename': {
+    request: RepoRequest & { index: number; message: string };
+    response: void;
+  };
   'git:fetch': { request: RepoRequest; response: void };
   /** Fetch automático: sem progresso e sem pedir credenciais. */
   'git:fetchBackground': { request: RepoRequest; response: void };
@@ -153,6 +159,15 @@ export interface IpcContract {
   'jenkins:addJob': { request: RepoRequest & { job: string; branch: string }; response: void };
   /** Tira da lista um job adicionado à mão. */
   'jenkins:removeJob': { request: RepoRequest & { job: string }; response: void };
+  /** Mostra ou esconde um job nas abas (fica gravado no arquivo do projeto). */
+  'jenkins:setVisible': {
+    request: RepoRequest & { job: string; visible: boolean };
+    response: void;
+  };
+  /** Últimos builds do job com as etapas, para o quadro e a linha do tempo. */
+  'jenkins:runs': { request: { jobUrl: string }; response: JenkinsRun[] };
+  /** Final do console de um build. */
+  'jenkins:log': { request: { buildUrl: string }; response: JenkinsLog };
   /** Grava num arquivo os jobs de todos os repositórios recentes; `null` se cancelar. */
   'jenkins:export': { request: void; response: JenkinsExportResult | null };
   /** Abre um build no navegador; só aceita endereços do Jenkins configurado. */
@@ -243,6 +258,7 @@ const channels: Record<IpcChannel, true> = {
   'git:stashPop': true,
   'git:stashApply': true,
   'git:stashDrop': true,
+  'git:stashRename': true,
   'git:fetch': true,
   'git:fetchBackground': true,
   'git:pull': true,
@@ -255,6 +271,9 @@ const channels: Record<IpcChannel, true> = {
   'jenkins:addJob': true,
   'jenkins:removeJob': true,
   'jenkins:export': true,
+  'jenkins:setVisible': true,
+  'jenkins:runs': true,
+  'jenkins:log': true,
 };
 
 const events: Record<IpcEvent, true> = {

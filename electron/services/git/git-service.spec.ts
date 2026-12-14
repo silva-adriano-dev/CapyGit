@@ -131,6 +131,39 @@ describe('git-service com repositório real', () => {
     expect((await git.readStatus(root)).unstaged).toHaveLength(1);
   });
 
+  it('stash: apply mantém na lista, detalhes trazem os não rastreados e renomear mantém a ordem', async () => {
+    await commitFile('a.txt', 'um\n', 'inicial');
+    writeFileSync(join(root, 'a.txt'), 'mudou\n');
+    writeFileSync(join(root, 'novo.txt'), 'novo\n');
+    await git.stashPush(root, 'primeiro', true);
+    writeFileSync(join(root, 'a.txt'), 'outra\n');
+    await git.stashPush(root, 'segundo', true);
+
+    const [segundo, primeiro] = (await git.readRefs(root)).stashes;
+    expect((await git.readLog(root, 0, 50)).map((commit) => commit.subject)).toEqual(['inicial']);
+    const detail = await git.readCommitDetail(root, primeiro.sha);
+    expect(detail.files.map((file) => [file.path, file.status])).toEqual([
+      ['a.txt', 'modified'],
+      ['novo.txt', 'added'],
+    ]);
+    expect(await git.readDiff(root, { kind: 'commit', sha: primeiro.sha }, 'novo.txt')).toContain(
+      '+novo',
+    );
+    expect(await git.readFileAt(root, { kind: 'commit', sha: primeiro.sha }, 'novo.txt')).toEqual({
+      kind: 'text',
+      content: 'novo\n',
+    });
+
+    await git.stashRename(root, 1, 'renomeado');
+    expect((await git.readRefs(root)).stashes).toEqual([
+      { index: 0, sha: segundo.sha, message: 'On main: segundo' },
+      { index: 1, sha: primeiro.sha, message: 'On main: renomeado' },
+    ]);
+
+    await git.stashCommand(root, 'apply', 0);
+    expect((await git.readRefs(root)).stashes).toHaveLength(2);
+  });
+
   it('reset hard, revert e cherry-pick', async () => {
     await commitFile('a.txt', '1\n', 'c1');
     await commitFile('a.txt', '2\n', 'c2');

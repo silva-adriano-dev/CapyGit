@@ -74,7 +74,13 @@ export class DetailsPanel {
     return 'none';
   });
   protected readonly title = computed(() =>
-    this.mode() === 'wip' ? 'Alterações' : this.mode() === 'commit' ? 'Commit' : 'Detalhes',
+    this.mode() === 'wip'
+      ? 'Alterações'
+      : this.mode() === 'commit'
+        ? this.store.selectedStash()
+          ? 'Stash'
+          : 'Commit'
+        : 'Detalhes',
   );
   protected readonly hint = computed(() =>
     this.store.repo()

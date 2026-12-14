@@ -25,6 +25,37 @@ export interface JenkinsStage {
   readonly status: string;
 }
 
+/**
+ * Etapa com tempos, como no Stage View. `status`: SUCCESS, FAILED, IN_PROGRESS,
+ * PAUSED_PENDING_INPUT, ABORTED, UNSTABLE ou NOT_EXECUTED.
+ */
+export interface JenkinsStageDetail {
+  readonly id: string;
+  readonly name: string;
+  readonly status: string;
+  /** Início, em milissegundos desde a época Unix (0 se ainda não começou). */
+  readonly startTime: number;
+  readonly duration: number;
+}
+
+/** Um build com todas as etapas, para o quadro dos últimos builds e a linha do tempo. */
+export interface JenkinsRun {
+  readonly number: number;
+  readonly url: string;
+  readonly status: string;
+  readonly startTime: number;
+  readonly duration: number;
+  readonly stages: readonly JenkinsStageDetail[];
+}
+
+/** Final do console de um build, como o Jenkins mostra em "Console Output". */
+export interface JenkinsLog {
+  readonly text: string;
+  /** O console era maior e só o final foi trazido. */
+  readonly truncated: boolean;
+  readonly building: boolean;
+}
+
 export interface JenkinsBuild {
   readonly number: number;
   readonly url: string;
@@ -39,6 +70,8 @@ export interface JenkinsBuild {
   readonly estimatedDuration: number;
   /** Etapa em andamento (se rodando) ou a que falhou; `null` se não há Stage View. */
   readonly stage: JenkinsStage | null;
+  /** Todas as etapas do build, na ordem; vazio se não há Stage View. */
+  readonly stages: readonly JenkinsStageDetail[];
 }
 
 /** Job ligado ao repositório, como fica gravado em `.git/capygit.json`. */
@@ -48,6 +81,8 @@ export interface SavedJenkinsJob {
   readonly branch: string;
   /** `automatic`: achado pela URL do Git; `manual`: adicionado pelo usuário. */
   readonly origin: 'automatic' | 'manual';
+  /** Desmarcado em "Gerenciar jobs": continua no arquivo, mas não aparece nas abas. */
+  readonly visible: boolean;
 }
 
 export interface JenkinsJob {
@@ -59,6 +94,7 @@ export interface JenkinsJob {
   readonly origin: 'automatic' | 'manual';
   /** Gravado no arquivo, mas não existe (mais) no Jenkins. */
   readonly missing: boolean;
+  readonly visible: boolean;
   readonly lastBuild: JenkinsBuild | null;
 }
 

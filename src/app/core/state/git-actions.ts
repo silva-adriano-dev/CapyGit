@@ -10,6 +10,7 @@ import type {
   IpcResponse,
   OpenRepoResult,
   ResetMode,
+  Stash,
 } from '../../../../shared/types';
 import { BottomPanelStore } from '../../layout/bottom-panel/bottom-panel.store';
 import { DialogService } from '../../shared/dialog/dialog.service';
@@ -745,23 +746,47 @@ export class GitActions {
     }
   }
 
-  stashPop(index = 0): Promise<boolean> {
-    return this.write('Aplicando stash', 'git:stashPop', { index }, 'Stash aplicado e removido');
+  /** Aplica o stash e o mantém na lista: só sai dela por "Excluir". */
+  stashApply(index = 0): Promise<boolean> {
+    return this.write(
+      'Aplicando stash',
+      'git:stashApply',
+      { index },
+      'Stash aplicado (continua na lista)',
+    );
   }
 
-  stashApply(index: number): Promise<boolean> {
-    return this.write('Aplicando stash', 'git:stashApply', { index }, 'Stash aplicado');
+  async stashRename(stash: Stash): Promise<void> {
+    const current = stash.message.replace(/^(?:WIP on|On) [^:]+: /, '');
+    const message = await this.dialogs.prompt({
+      title: `Renomear stash@{${stash.index}}`,
+      label: 'Nova mensagem',
+      confirmLabel: 'Renomear',
+      initialValue: current,
+    });
+    if (!message?.trim() || message.trim() === current) return;
+    await this.write(
+      'Renomeando stash',
+      'git:stashRename',
+      { index: stash.index, message: message.trim() },
+      'Stash renomeado',
+    );
   }
 
-  async stashDrop(index: number): Promise<void> {
+  async stashDrop(stash: Stash): Promise<void> {
     const confirmed = await this.dialogs.confirm({
-      title: `Descartar stash@{${index}}?`,
-      message: 'As alterações guardadas nele serão perdidas.',
-      confirmLabel: 'Descartar',
+      title: `Excluir stash@{${stash.index}}?`,
+      message: `"${stash.message}" será apagado e as alterações guardadas nele serão perdidas.`,
+      confirmLabel: 'Excluir',
       danger: true,
     });
     if (confirmed)
-      await this.write('Descartando stash', 'git:stashDrop', { index }, 'Stash descartado');
+      await this.write(
+        'Excluindo stash',
+        'git:stashDrop',
+        { index: stash.index },
+        'Stash excluído',
+      );
   }
 
   // Remotos

@@ -117,10 +117,10 @@ const THEME: Readonly<Record<ThemePreference, { label: string; icon: IconName }>
           type="button"
           class="toolbar__action"
           [disabled]="!canWrite() || !stashCount()"
-          title="Aplicar o stash mais recente"
-          (click)="actions.stashPop()"
+          title="Aplicar o stash mais recente (ele continua na lista)"
+          (click)="actions.stashApply()"
         >
-          <app-icon name="archive-restore" [size]="18" /><span>Pop</span>
+          <app-icon name="archive-restore" [size]="18" /><span>Aplicar</span>
         </button>
       </div>
     </div>

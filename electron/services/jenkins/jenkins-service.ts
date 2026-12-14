@@ -1,18 +1,23 @@
 import type {
   JenkinsConfigInput,
   JenkinsJob,
-  JenkinsStage,
+  JenkinsLog,
+  JenkinsRun,
+  JenkinsStageDetail,
   JenkinsStatus,
   JenkinsTestResult,
   SavedJenkinsJob,
 } from '../../../shared/types';
 import type { JenkinsConfigStore, JenkinsCredentials } from './jenkins-config';
 import {
+  cleanConsole,
   findJob,
   interestingStage,
   jobPathFromInput,
   JOBS_TREE,
   matchJobs,
+  parseRuns,
+  stageDetails,
   summarize,
   type MatchedJob,
   type RawJob,
@@ -23,6 +28,9 @@ export type FetchFn = (url: string, init: RequestInit) => Promise<Response>;
 
 const TIMEOUT_MS = 10_000;
 const MAX_CACHED_STAGES = 300;
+/** O console de um build pode ter megabytes: só o final interessa para ver o erro. */
+const MAX_LOG_CHARS = 300_000;
+const RUNS_SHOWN = 5;
 
 /** Falha ao falar com o Jenkins, já com a mensagem para mostrar. */
 export class JenkinsError extends Error {
@@ -39,8 +47,8 @@ export function jobUrl(base: string, path: readonly string[]): string {
 
 /** Consulta o Jenkins pela API REST com usuário e API token (autenticação básica). */
 export class JenkinsService {
-  /** Etapa de builds já terminados: não muda mais, então não precisa buscar de novo. */
-  private readonly finishedStages = new Map<string, JenkinsStage | null>();
+  /** Etapas de builds já terminados: não mudam mais, então não precisa buscar de novo. */
+  private readonly finishedStages = new Map<string, JenkinsStageDetail[]>();
 
   constructor(
     private readonly config: JenkinsConfigStore,
@@ -78,7 +86,7 @@ export class JenkinsService {
       const { merged, unsaved } = mergeDetected(saved, detected);
       const entries = [
         ...merged.map((job) => ({ ...job, branch: job.branch as string | null })),
-        ...unsaved,
+        ...unsaved.map((job) => ({ ...job, visible: true })),
       ];
       const jobs = await Promise.all(
         entries.map(async (entry): Promise<JenkinsJob> => {
@@ -91,14 +99,17 @@ export class JenkinsService {
             branch: entry.branch,
             origin: entry.origin,
             missing: !raw,
+            visible: entry.visible,
           };
           const build = raw ? summarize(raw) : null;
           if (!build) return { ...base, lastBuild: null };
           const buildUrl = `${url}${build.number}/`;
-          const needsStage =
-            build.building || (build.result !== null && build.result !== 'SUCCESS');
-          const stage = needsStage ? await this.stage(credentials, buildUrl, build.building) : null;
-          return { ...base, lastBuild: { ...build, url: buildUrl, stage } };
+          // Escondidos não aparecem nas abas: não vale buscar as etapas deles.
+          const stages = entry.visible
+            ? await this.stages(credentials, buildUrl, build.building)
+            : [];
+          const stage = interestingStage({ stages });
+          return { ...base, lastBuild: { ...build, url: buildUrl, stage, stages } };
         }),
       );
       return { status: { kind: 'ok', jobs, checkedAt: Date.now() }, detected };
@@ -148,30 +159,78 @@ export class JenkinsService {
     return !!base && url.startsWith(base);
   }
 
-  private async stage(
+  /** Últimos builds do job com as etapas de cada um (quadro e linha do tempo). */
+  async runs(jobUrl: string): Promise<JenkinsRun[]> {
+    const credentials = this.requireJenkinsUrl(jobUrl);
+    const relative = jobUrl.slice(credentials.url.length);
+    try {
+      return parseRuns(await this.get(credentials, `${relative}wfapi/runs`), jobUrl, RUNS_SHOWN);
+    } catch (error) {
+      if (error instanceof JenkinsError && error.message.includes('HTTP 404')) {
+        throw new JenkinsError('Este job não tem o Stage View (não é um pipeline).');
+      }
+      throw error;
+    }
+  }
+
+  /** Final do console do build, sem as cores e anotações do Jenkins. */
+  async log(buildUrl: string): Promise<JenkinsLog> {
+    const credentials = this.requireJenkinsUrl(buildUrl);
+    const relative = buildUrl.slice(credentials.url.length);
+    const [text, info] = await Promise.all([
+      this.request(credentials, `${relative}consoleText`).then((response) => response.text()),
+      this.get<{ building?: unknown }>(credentials, `${relative}api/json?tree=building`),
+    ]);
+    const clean = cleanConsole(text);
+    const truncated = clean.length > MAX_LOG_CHARS;
+    return {
+      text: truncated ? clean.slice(-MAX_LOG_CHARS) : clean,
+      truncated,
+      building: info.building === true,
+    };
+  }
+
+  private requireJenkinsUrl(url: string): JenkinsCredentials {
+    const credentials = this.config.credentials();
+    if (!credentials) throw new JenkinsError('Configure o Jenkins primeiro.');
+    if (!url.startsWith(credentials.url)) {
+      throw new JenkinsError('Endereço fora do Jenkins configurado.');
+    }
+    return credentials;
+  }
+
+  private async stages(
     credentials: JenkinsCredentials,
     buildUrl: string,
     building: boolean,
-  ): Promise<JenkinsStage | null> {
-    if (!building && this.finishedStages.has(buildUrl)) {
-      return this.finishedStages.get(buildUrl) ?? null;
-    }
+  ): Promise<JenkinsStageDetail[]> {
+    const cached = this.finishedStages.get(buildUrl);
+    if (!building && cached) return cached;
     const relative = buildUrl.slice(credentials.url.length);
-    let stage: JenkinsStage | null;
+    let stages: JenkinsStageDetail[];
     try {
-      stage = interestingStage(await this.get(credentials, `${relative}wfapi/describe`));
+      stages = stageDetails(await this.get(credentials, `${relative}wfapi/describe`));
     } catch {
-      // Sem o plugin Stage View (ou job que não é pipeline): mostra o build sem a etapa.
-      stage = null;
+      // Sem o plugin Stage View (ou job que não é pipeline): mostra o build sem as etapas.
+      stages = [];
     }
     if (!building) {
       if (this.finishedStages.size >= MAX_CACHED_STAGES) this.finishedStages.clear();
-      this.finishedStages.set(buildUrl, stage);
+      this.finishedStages.set(buildUrl, stages);
     }
-    return stage;
+    return stages;
   }
 
   private async get<T>(credentials: JenkinsCredentials, path: string): Promise<T> {
+    const response = await this.request(credentials, path);
+    try {
+      return (await response.json()) as T;
+    } catch {
+      throw new JenkinsError('A resposta não parece vir de um Jenkins. Confira o endereço.');
+    }
+  }
+
+  private async request(credentials: JenkinsCredentials, path: string): Promise<Response> {
     const auth = Buffer.from(`${credentials.user}:${credentials.token}`).toString('base64');
     let response: Response;
     try {
@@ -188,11 +247,7 @@ export class JenkinsService {
       );
     }
     if (!response.ok) throw new JenkinsError(`O Jenkins respondeu HTTP ${response.status}.`);
-    try {
-      return (await response.json()) as T;
-    } catch {
-      throw new JenkinsError('A resposta não parece vir de um Jenkins. Confira o endereço.');
-    }
+    return response;
   }
 }
 
@@ -214,8 +269,11 @@ export function mergeDetected(
     const name = found.path.join('/');
     const index = merged.findIndex((job) => job.job === name);
     if (index === -1) {
-      if (found.branch) merged.push({ job: name, branch: found.branch, origin: 'automatic' });
-      else unsaved.push({ job: name, branch: null, origin: 'automatic' });
+      if (found.branch) {
+        merged.push({ job: name, branch: found.branch, origin: 'automatic', visible: true });
+      } else {
+        unsaved.push({ job: name, branch: null, origin: 'automatic' });
+      }
     } else if (
       merged[index].origin === 'automatic' &&
       found.branch &&

@@ -15,6 +15,31 @@ import { Icon } from '../../shared/icon/icon';
   template: `
     @if (detail(); as commit) {
       <div class="detail">
+        @if (stash(); as stash) {
+          <div class="detail__stash">
+            <span class="eyebrow">{{ stashRef(stash.index) }}</span>
+            <div class="detail__stash-actions">
+              <button
+                type="button"
+                class="button"
+                title="Aplica as alterações; o stash continua na lista"
+                (click)="actions.stashApply(stash.index)"
+              >
+                <app-icon name="archive-restore" [size]="13" /> Aplicar
+              </button>
+              <button type="button" class="button" (click)="actions.stashRename(stash)">
+                <app-icon name="pencil" [size]="13" /> Renomear
+              </button>
+              <button
+                type="button"
+                class="button button--danger"
+                (click)="actions.stashDrop(stash)"
+              >
+                <app-icon name="trash" [size]="13" /> Excluir
+              </button>
+            </div>
+          </div>
+        }
         <div class="detail__sha">
           <span class="eyebrow">Commit</span>
           <button
@@ -26,7 +51,7 @@ import { Icon } from '../../shared/icon/icon';
             {{ shortSha(commit.sha) }}
             <app-icon name="copy" [size]="12" />
           </button>
-          @for (parent of commit.parents; track parent) {
+          @for (parent of stash() ? commit.parents.slice(0, 1) : commit.parents; track parent) {
             <button
               type="button"
               class="detail__parent mono"
@@ -38,7 +63,7 @@ import { Icon } from '../../shared/icon/icon';
           }
         </div>
 
-        <h2 class="detail__subject">{{ commit.subject }}</h2>
+        <h2 class="detail__subject">{{ stash()?.message ?? commit.subject }}</h2>
         @if (commit.body) {
           <p class="detail__body">{{ commit.body }}</p>
         }
@@ -65,7 +90,7 @@ import { Icon } from '../../shared/icon/icon';
             >{{ commit.files.length }}
             {{ commit.files.length === 1 ? 'arquivo' : 'arquivos' }}</span
           >
-          @if (commit.parents.length > 1) {
+          @if (commit.parents.length > 1 && !stash()) {
             <span class="detail__muted">comparado ao primeiro pai</span>
           }
         </div>
@@ -87,11 +112,16 @@ export class CommitDetail {
   protected readonly actions = inject(GitActions);
 
   protected readonly detail = this.store.detail;
+  protected readonly stash = this.store.selectedStash;
   protected readonly activePath = computed(() => this.store.diffRequest()?.file.path ?? null);
   protected readonly shortSha = shortSha;
   protected readonly absoluteDate = absoluteDate;
   protected readonly initials = initials;
   protected readonly avatarColor = avatarColor;
+
+  protected stashRef(index: number): string {
+    return `Stash · stash@{${index}}`;
+  }
 
   protected committerDiffers(commit: Detail): boolean {
     return commit.committerEmail !== commit.authorEmail || commit.commitDate !== commit.authorDate;

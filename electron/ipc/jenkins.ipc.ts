@@ -69,7 +69,7 @@ export function registerJenkinsIpc({
     const branch = refName(request?.branch, 'branch');
     const saved = await readJenkinsJobs(root);
     const job = await jenkins.validateNewJob(text(request?.job, 'job'), saved);
-    await writeJenkinsJobs(root, [...saved, { job, branch, origin: 'manual' }]);
+    await writeJenkinsJobs(root, [...saved, { job, branch, origin: 'manual', visible: true }]);
   });
 
   handle('jenkins:removeJob', async (request) => {
@@ -81,6 +81,21 @@ export function registerJenkinsIpc({
       saved.filter((item) => !(item.job === job && item.origin === 'manual')),
     );
   });
+
+  handle('jenkins:setVisible', async (request) => {
+    const root = registry.require(request?.repoId);
+    const job = text(request?.job, 'job');
+    const visible = request?.visible === true;
+    const saved = await readJenkinsJobs(root);
+    if (!saved.some((item) => item.job === job)) throw new Error(`Job fora da lista: ${job}`);
+    await writeJenkinsJobs(
+      root,
+      saved.map((item) => (item.job === job ? { ...item, visible } : item)),
+    );
+  });
+
+  handle('jenkins:runs', async (request) => jenkins.runs(text(request?.jobUrl, 'endereço')));
+  handle('jenkins:log', async (request) => jenkins.log(text(request?.buildUrl, 'endereço')));
 
   handle('jenkins:export', async (_request, event) => {
     const repositories = [];
@@ -98,6 +113,7 @@ export function registerJenkinsIpc({
             job: job.job,
             branch: job.branch,
             origem: job.origin === 'manual' ? 'manual' : 'automatico',
+            exibir: job.visible,
           })),
         });
       } catch {

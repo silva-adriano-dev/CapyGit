@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { JenkinsBuild, JenkinsJob } from '../../../../shared/types';
 import { groupByBranch } from './jenkins.store';
-import { buildState, formatDuration } from './jenkins-view';
+import { buildState, formatDuration } from './jenkins-format';
 
 const build = (overrides: Partial<JenkinsBuild> = {}): JenkinsBuild => ({
   number: 1,
@@ -12,6 +12,7 @@ const build = (overrides: Partial<JenkinsBuild> = {}): JenkinsBuild => ({
   duration: 1000,
   estimatedDuration: 1000,
   stage: null,
+  stages: [],
   ...overrides,
 });
 
@@ -21,6 +22,7 @@ const job = (name: string, branch: string | null, lastBuild = build()): JenkinsJ
   branch,
   origin: 'automatic',
   missing: false,
+  visible: true,
   lastBuild,
 });
 

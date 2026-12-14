@@ -4,6 +4,13 @@
   height: 100%;
   min-height: 0;
   --state: var(--capy-text-faint);
+  --name-width: 260px;
+  --jenkins-columns: 20px var(--name-width) 44px minmax(0, 1fr) auto;
+}
+
+:host(.jenkins--resizing) {
+  cursor: col-resize;
+  user-select: none;
 }
 
 .jenkins__bar {
@@ -69,6 +76,58 @@
   color: var(--capy-text-muted);
 }
 
+// Títulos das colunas; a divisória ao lado de "Job" se arrasta para alargar o nome.
+.jenkins__head {
+  display: grid;
+  flex: none;
+  grid-template-columns: var(--jenkins-columns);
+  gap: 10px;
+  align-items: center;
+  height: 22px;
+  padding: 0 12px;
+  color: var(--capy-text-faint);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  border-bottom: 1px solid color-mix(in srgb, var(--capy-border) 40%, transparent);
+}
+
+.jenkins__head-name {
+  position: relative;
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+}
+
+.jenkins__resizer {
+  position: absolute;
+  top: 3px;
+  right: -8px;
+  bottom: 3px;
+  width: 7px;
+  cursor: col-resize;
+  touch-action: none;
+
+  &::after {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 3px;
+    width: 1px;
+    background: var(--capy-border-strong);
+    content: '';
+  }
+
+  &:hover::after,
+  :host(.jenkins--resizing) &::after {
+    left: 2px;
+    width: 3px;
+    background: var(--capy-accent);
+    border-radius: 2px;
+  }
+}
+
 .jenkins__list {
   flex: 1;
   min-height: 0;
@@ -81,11 +140,17 @@
 .jenkins__job {
   position: relative;
   display: grid;
-  grid-template-columns: 20px minmax(120px, 280px) 44px minmax(0, 1fr) auto;
+  grid-template-columns: var(--jenkins-columns);
   gap: 10px;
   align-items: center;
   height: 32px;
   padding: 0 12px;
+  cursor: pointer;
+  outline: none;
+
+  &:focus-visible {
+    box-shadow: inset 0 0 0 1px var(--capy-accent);
+  }
 
   &:hover {
     background: var(--capy-hover);
@@ -132,6 +197,41 @@
   align-items: center;
   min-width: 0;
   font-weight: 500;
+}
+
+.jenkins__chevron {
+  flex: none;
+  margin-right: -2px;
+  color: var(--capy-text-faint);
+}
+
+.jenkins__item--open > .jenkins__job {
+  background: var(--capy-hover);
+}
+
+.jenkins__expanded {
+  display: grid;
+  gap: 8px;
+  padding: 6px 12px 10px 42px;
+  border-bottom: 1px solid color-mix(in srgb, var(--capy-border) 40%, transparent);
+}
+
+.jenkins__fullname {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 2px 10px;
+  margin: 0;
+  font-size: 11.5px;
+}
+
+.jenkins__fullname-label {
+  color: var(--capy-text-faint);
+}
+
+.jenkins__fullname-value {
+  font-family: var(--capy-font-mono);
+  overflow-wrap: anywhere;
+  user-select: text;
 }
 
 .jenkins__ellipsis {

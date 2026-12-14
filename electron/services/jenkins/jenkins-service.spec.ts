@@ -171,8 +171,8 @@ describe('jobs gravados e manuais', () => {
       [],
       [],
       [
-        { job: 'loja/deploy-prod', branch: 'master', origin: 'manual' },
-        { job: 'loja/apagado', branch: 'develop', origin: 'manual' },
+        { job: 'loja/deploy-prod', branch: 'master', origin: 'manual', visible: true },
+        { job: 'loja/apagado', branch: 'develop', origin: 'manual', visible: true },
       ],
     );
     expect(status).toMatchObject({
@@ -192,7 +192,7 @@ describe('jobs gravados e manuais', () => {
     );
     await expect(
       service.validateNewJob('loja/deploy-prod', [
-        { job: 'loja/deploy-prod', branch: 'master', origin: 'automatic' },
+        { job: 'loja/deploy-prod', branch: 'master', origin: 'automatic', visible: true },
       ]),
     ).rejects.toThrow(/já está na lista/);
     await expect(service.validateNewJob('loja/nao-existe', [])).rejects.toThrow(/não encontrado/);
@@ -202,8 +202,8 @@ describe('jobs gravados e manuais', () => {
     const build = null;
     const { merged, unsaved } = mergeDetected(
       [
-        { job: 'a', branch: 'develop', origin: 'automatic' },
-        { job: 'm', branch: 'master', origin: 'manual' },
+        { job: 'a', branch: 'develop', origin: 'automatic', visible: true },
+        { job: 'm', branch: 'master', origin: 'manual', visible: true },
       ],
       [
         { path: ['a'], branch: 'develop-teste', lastBuild: build },
@@ -213,9 +213,9 @@ describe('jobs gravados e manuais', () => {
       ],
     );
     expect(merged).toEqual([
-      { job: 'a', branch: 'develop-teste', origin: 'automatic' },
-      { job: 'm', branch: 'master', origin: 'manual' },
-      { job: 'novo', branch: 'master', origin: 'automatic' },
+      { job: 'a', branch: 'develop-teste', origin: 'automatic', visible: true },
+      { job: 'm', branch: 'master', origin: 'manual', visible: true },
+      { job: 'novo', branch: 'master', origin: 'automatic', visible: true },
     ]);
     expect(unsaved.map((job) => job.job)).toEqual(['sem-branch']);
   });

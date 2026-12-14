@@ -11,7 +11,7 @@ import {
 } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { CdkContextMenuTrigger, CdkMenu, CdkMenuItem } from '@angular/cdk/menu';
-import type { Branch } from '../../../../shared/types';
+import type { Branch, Stash } from '../../../../shared/types';
 import { BranchDragService, DraggedBranch } from '../../features/branch-drag/branch-drag.service';
 import { BranchMenuActions } from '../../features/branch-drag/branch-menu-actions';
 import { GitActions } from '../../core/state/git-actions';
@@ -232,8 +232,13 @@ function loadOpenSections(): ReadonlySet<SectionId> {
             <button
               type="button"
               class="sidebar__item"
-              [title]="stash.message + ' — duplo clique para aplicar e remover (pop)'"
-              (dblclick)="actions.stashPop(stash.index)"
+              [class.sidebar__item--selected]="stash.sha === selectedSha()"
+              [title]="
+                stash.message +
+                ' — clique para ver os arquivos, duplo clique para aplicar (o stash continua na lista)'
+              "
+              (click)="selectStash(stash)"
+              (dblclick)="actions.stashApply(stash.index)"
               [cdkContextMenuTriggerFor]="stashMenu"
               [cdkContextMenuTriggerData]="{ $implicit: stash }"
             >
@@ -431,27 +436,26 @@ function loadOpenSections(): ReadonlySet<SectionId> {
 
     <ng-template #stashMenu let-stash>
       <div class="menu" cdkMenu>
-        <button
-          class="menu__item"
-          cdkMenuItem
-          (cdkMenuItemTriggered)="actions.stashPop(stash.index)"
-        >
-          <app-icon name="archive-restore" [size]="14" /> Aplicar e remover (pop)
+        <button class="menu__item" cdkMenuItem (cdkMenuItemTriggered)="selectStash(stash)">
+          <app-icon name="file-diff" [size]="14" /> Ver arquivos
         </button>
         <button
           class="menu__item"
           cdkMenuItem
           (cdkMenuItemTriggered)="actions.stashApply(stash.index)"
         >
-          <app-icon name="archive-restore" [size]="14" /> Aplicar e manter
+          <app-icon name="archive-restore" [size]="14" /> Aplicar
+        </button>
+        <button class="menu__item" cdkMenuItem (cdkMenuItemTriggered)="actions.stashRename(stash)">
+          <app-icon name="pencil" [size]="14" /> Renomear…
         </button>
         <div class="menu__separator"></div>
         <button
           class="menu__item menu__item--danger"
           cdkMenuItem
-          (cdkMenuItemTriggered)="actions.stashDrop(stash.index)"
+          (cdkMenuItemTriggered)="actions.stashDrop(stash)"
         >
-          <app-icon name="trash" [size]="14" /> Descartar stash
+          <app-icon name="trash" [size]="14" /> Excluir
         </button>
       </div>
     </ng-template>
@@ -587,6 +591,11 @@ export class Sidebar {
 
   protected selectCommit(sha: string): void {
     void this.store.revealCommit(sha);
+  }
+
+  /** O stash não aparece na árvore: só seleciona, e os detalhes mostram os arquivos dele. */
+  protected selectStash(stash: Stash): void {
+    void this.store.select({ kind: 'commit', sha: stash.sha });
   }
 
   protected branchTitle(branch: Branch): string {

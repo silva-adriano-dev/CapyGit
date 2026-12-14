@@ -83,6 +83,14 @@ export class RepositoryStore {
   readonly remoteBranches = computed(
     () => this.refs()?.branches.filter((branch) => branch.isRemote) ?? [],
   );
+  readonly stashes = computed(() => this.refs()?.stashes ?? []);
+  /** Stash selecionado na lateral: os detalhes mostram os arquivos dele. */
+  readonly selectedStash = computed(() => {
+    const selection = this.selection();
+    return selection?.kind === 'commit'
+      ? (this.stashes().find((stash) => stash.sha === selection.sha) ?? null)
+      : null;
+  });
 
   constructor() {
     this.api.on('repo:changed', ({ repoId }) => {
@@ -366,7 +374,8 @@ export class RepositoryStore {
     if (selection?.kind === 'wip' && this.changeCount() === 0) this.selection.set(null);
     if (
       selection?.kind === 'commit' &&
-      !this.commits().some((commit) => commit.sha === selection.sha)
+      !this.commits().some((commit) => commit.sha === selection.sha) &&
+      !this.stashes().some((stash) => stash.sha === selection.sha)
     ) {
       this.selection.set(null);
       this.detail.set(null);

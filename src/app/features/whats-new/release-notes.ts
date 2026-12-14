@@ -6,6 +6,17 @@ export interface ReleaseNotes {
 
 export const RELEASE_NOTES: readonly ReleaseNotes[] = [
   {
+    version: '0.11.0',
+    changes: [
+      'Jenkins: clique num job para ver todas as etapas do build, com o tempo de cada uma contando ao vivo. Etapas com falha têm "Ver log", que abre o console do Jenkins com os erros em destaque.',
+      'Jenkins: Gerenciar jobs lista todos os jobs (automáticos e manuais) para escolher quais aparecem, com os últimos builds etapa por etapa e a linha do tempo, como no Jenkins.',
+      'Jenkins: a coluna do nome do job se arrasta para mostrar nomes longos inteiros (duplo clique volta ao padrão), e mais jobs são achados automaticamente.',
+      'Jenkins: o painel de baixo não pula mais para o Console enquanto os jobs atualizam.',
+      'Stash: aplicar não apaga mais o stash. Clique nele para ver os arquivos no painel da direita; Renomear e Excluir ficam no clique direito.',
+      'Os stashes não aparecem mais misturados na árvore de commits.',
+    ],
+  },
+  {
     version: '0.10.0',
     changes: [
       'Integração com o Jenkins: uma aba por branch (Jenkins · master, Jenkins · develop…) ao lado do Console, com o último build de cada job, a etapa em andamento ou a que falhou, atualizada a cada 10 segundos.',

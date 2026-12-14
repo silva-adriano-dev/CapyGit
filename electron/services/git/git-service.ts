@@ -97,8 +97,9 @@ export async function readLog(root: string, skip: number, limit: number): Promis
   try {
     const output = await runGit(root, [
       'log',
-      '--all',
+      // `--exclude` só vale para o `--all` que vem depois dele.
       '--exclude=refs/stash',
+      '--all',
       '--date-order',
       '--decorate=full',
       `--format=${LOG_FORMAT}`,
@@ -141,14 +142,25 @@ export async function readCommitDetail(root: string, sha: string): Promise<Commi
   const fields = header.split(FIELD);
   const [commit] = parseLog(fields.slice(0, 7).join(FIELD));
   const base = commit.parents[0] ?? EMPTY_TREE;
-  const files = await runGit(root, ['diff', '--name-status', '-M', '-z', base, sha]);
+  const files = parseNameStatus(
+    await runGit(root, ['diff', '--name-status', '-M', '-z', base, sha]),
+  );
+  // Stash com arquivos não rastreados: eles ficam no terceiro pai e entram como novos.
+  const untracked = await stashUntrackedCommit(root, commit.parents);
+  if (untracked) {
+    const known = new Set(files.map((file) => file.path));
+    const extra = parseNameStatus(
+      await runGit(root, ['diff', '--name-status', '-z', EMPTY_TREE, untracked]),
+    ).filter((file) => !known.has(file.path));
+    files.push(...extra);
+  }
   return {
     ...commit,
     committerName: fields[7],
     committerEmail: fields[8],
     commitDate: Number(fields[9]),
     body: (fields[10] ?? '').trim(),
-    files: parseNameStatus(files),
+    files,
   };
 }
 
@@ -164,7 +176,12 @@ export async function readDiff(
       .trim()
       .split(' ');
     const base = parents[1] ?? EMPTY_TREE;
-    return runGit(root, ['diff', '--no-color', '-M', base, target.sha, '--', ...paths]);
+    const diff = await runGit(root, ['diff', '--no-color', '-M', base, target.sha, '--', ...paths]);
+    if (diff) return diff;
+    const untracked = await stashUntrackedCommit(root, parents.slice(1));
+    return untracked
+      ? runGit(root, ['diff', '--no-color', EMPTY_TREE, untracked, '--', ...paths])
+      : diff;
   }
   if (target.untracked) {
     return runGit(root, ['diff', '--no-color', '--no-index', '--', nullDevice(), path], {
@@ -182,8 +199,20 @@ export async function readFileAt(
   path: string,
 ): Promise<FileContent> {
   if (target.kind === 'working' && !target.staged) return readWorkingFile(root, path);
-  const spec = target.kind === 'commit' ? `${target.sha}:${path}` : `:${path}`;
-  const size = await runGit(root, ['cat-file', '-s', spec]).then(Number, () => null);
+  let spec = target.kind === 'commit' ? `${target.sha}:${path}` : `:${path}`;
+  let size = await runGit(root, ['cat-file', '-s', spec]).then(Number, () => null);
+  if (size === null && target.kind === 'commit') {
+    // Arquivo não rastreado guardado num stash: fica no terceiro pai.
+    const parents = (await runGit(root, ['rev-list', '--parents', '-n1', target.sha]))
+      .trim()
+      .split(' ')
+      .slice(1);
+    const untracked = await stashUntrackedCommit(root, parents);
+    if (untracked) {
+      spec = `${untracked}:${path}`;
+      size = await runGit(root, ['cat-file', '-s', spec]).then(Number, () => null);
+    }
+  }
   if (size === null || Number.isNaN(size)) return { kind: 'missing' };
   if (size > MAX_FILE_BYTES) return { kind: 'tooLarge', size };
   const content = await runGit(root, ['cat-file', '-p', spec]);
@@ -399,6 +428,47 @@ export async function stashCommand(
   index: number,
 ): Promise<void> {
   await runGit(root, ['stash', action, `stash@{${index}}`]);
+}
+
+/**
+ * Renomeia `stash@{index}` sem mudar a ordem da lista: tira da pilha ele e os que estão
+ * acima e guarda de volta, do mais antigo ao mais novo, com a mensagem nova no escolhido.
+ * Os commits do stash não mudam; só a mensagem do reflog.
+ */
+export async function stashRename(root: string, index: number, message: string): Promise<void> {
+  const stashes = parseStashes(await runGit(root, ['stash', 'list', `--format=${STASH_FORMAT}`]));
+  const target = stashes.find((stash) => stash.index === index);
+  if (!target) throw new Error(`stash@{${index}} não existe mais.`);
+  const top = stashes.filter((stash) => stash.index <= index).sort((a, b) => a.index - b.index);
+  for (const stash of top) {
+    // Confere o topo antes de tirar: se a lista mudou no meio, para sem perder nada.
+    const sha = (await runGit(root, ['rev-parse', 'stash@{0}'])).trim();
+    if (sha !== stash.sha) throw new Error('A lista de stashes mudou durante a renomeação.');
+    await runGit(root, ['stash', 'drop', 'stash@{0}']);
+  }
+  for (const stash of [...top].reverse()) {
+    const text = stash.index === index ? stashMessage(stash.message, message) : stash.message;
+    await runGit(root, ['stash', 'store', '-m', text, stash.sha]);
+  }
+}
+
+/** Mantém o prefixo `On branch:` que o Git põe na mensagem do stash. */
+export function stashMessage(current: string, message: string): string {
+  const prefix = /^(?:WIP on|On) ([^:]+): /.exec(current);
+  return prefix ? `On ${prefix[1]}: ${message}` : message;
+}
+
+/**
+ * Commit de arquivos não rastreados de um stash criado com `--include-untracked`: é o
+ * terceiro pai do commit do stash, com a mensagem `untracked files on …`.
+ */
+async function stashUntrackedCommit(
+  root: string,
+  parents: readonly string[],
+): Promise<string | null> {
+  if (parents.length !== 3) return null;
+  const subject = await runGit(root, ['log', '-1', '--format=%s', parents[2]]);
+  return subject.startsWith('untracked files on ') ? parents[2] : null;
 }
 
 export async function fetchAll(root: string, onStderr: (chunk: string) => void): Promise<void> {

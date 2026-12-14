@@ -19,7 +19,7 @@ interface SettingsFile {
     naoPerguntar?: unknown;
   };
   jenkins?: {
-    /** `{ job, branch, origem: 'automatico' | 'manual' }`, sem repetir o mesmo job. */
+    /** `{ job, branch, origem: 'automatico' | 'manual', exibir? }`, sem repetir o mesmo job. */
     jobs?: unknown;
   };
   [other: string]: unknown;
@@ -82,7 +82,12 @@ function parseJenkinsJobs(value: unknown): SavedJenkinsJob[] {
   if (!Array.isArray(value)) return [];
   const seen = new Set<string>();
   const jobs: SavedJenkinsJob[] = [];
-  for (const item of value as { job?: unknown; branch?: unknown; origem?: unknown }[]) {
+  for (const item of value as {
+    job?: unknown;
+    branch?: unknown;
+    origem?: unknown;
+    exibir?: unknown;
+  }[]) {
     if (typeof item?.job !== 'string' || !item.job.trim() || seen.has(item.job)) continue;
     if (typeof item.branch !== 'string' || !item.branch.trim()) continue;
     seen.add(item.job);
@@ -90,6 +95,7 @@ function parseJenkinsJobs(value: unknown): SavedJenkinsJob[] {
       job: item.job,
       branch: item.branch,
       origin: item.origem === 'manual' ? 'manual' : 'automatic',
+      visible: item.exibir !== false,
     });
   }
   return jobs;
@@ -116,6 +122,8 @@ export async function writeJenkinsJobs(
         job: job.job,
         branch: job.branch,
         origem: job.origin === 'manual' ? 'manual' : 'automatico',
+        // Só aparece no arquivo quando o job foi escondido.
+        ...(job.visible ? {} : { exibir: false }),
       })),
     },
   });
