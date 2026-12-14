@@ -21,6 +21,8 @@ interface SettingsFile {
   jenkins?: {
     /** `{ job, branch, origem: 'automatico' | 'manual', exibir? }`, sem repetir o mesmo job. */
     jobs?: unknown;
+    /** Jobs detectados que o usuário excluiu: a detecção automática não os traz de volta. */
+    ignorados?: unknown;
   };
   [other: string]: unknown;
 }
@@ -127,4 +129,20 @@ export async function writeJenkinsJobs(
       })),
     },
   });
+}
+
+/** Jobs automáticos excluídos pelo usuário. */
+export async function readJenkinsIgnored(root: string): Promise<string[]> {
+  const file = await readFileSafe(await settingsPath(root));
+  return names(file.jenkins?.ignorados) ?? [];
+}
+
+/** Substitui a lista de ignorados, preservando o resto do arquivo; vazia some do arquivo. */
+export async function writeJenkinsIgnored(root: string, ignored: readonly string[]): Promise<void> {
+  const path = await settingsPath(root);
+  const file = await readFileSafe(path);
+  const jenkins = { ...file.jenkins };
+  if (ignored.length) jenkins.ignorados = [...new Set(ignored)];
+  else delete jenkins.ignorados;
+  await writeSettings(path, { ...file, jenkins });
 }

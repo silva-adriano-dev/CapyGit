@@ -6,6 +6,15 @@ export interface ReleaseNotes {
 
 export const RELEASE_NOTES: readonly ReleaseNotes[] = [
   {
+    version: '0.12.0',
+    changes: [
+      'Abrir um repositório ficou mais leve: o Jenkins só é consultado enquanto uma aba do Jenkins está aberta. As abas por branch aparecem na hora, lidas do arquivo do projeto.',
+      'Ao trocar de branch, a aba do Jenkins dela abre sozinha e pisca para chamar a atenção.',
+      'Qualquer job do Jenkins pode ser excluído da lista, manual ou automático. O automático excluído não volta sozinho; para tê-lo de novo, adicione manualmente.',
+      'Adicionar job aceita vários nomes de uma vez, separados por vírgula. Os recusados ficam no campo, com o motivo.',
+    ],
+  },
+  {
     version: '0.11.0',
     changes: [
       'Jenkins: clique num job para ver todas as etapas do build, com o tempo de cada uma contando ao vivo. Etapas com falha têm "Ver log", que abre o console do Jenkins com os erros em destaque.',

@@ -284,3 +284,11 @@ const ANSI = new RegExp(`${ESC}\\[[0-9;]*[A-Za-z]`, 'g');
 export function cleanConsole(text: string): string {
   return text.replace(HIDDEN_NOTE, '').replace(ANSI, '');
 }
+
+/** `a, b; c` → `['a', 'b', 'c']`: vírgula, ponto e vírgula ou quebra de linha separam. */
+export function splitJobs(input: string): string[] {
+  return input
+    .split(/[,;\n]/)
+    .map((part) => part.trim())
+    .filter(Boolean);
+}

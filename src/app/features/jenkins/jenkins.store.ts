@@ -1,7 +1,13 @@
 import { computed, DestroyRef, effect, inject, Injectable, signal, untracked } from '@angular/core';
-import type { JenkinsConfigView, JenkinsJob, JenkinsStatus } from '../../../../shared/types';
+import type {
+  JenkinsAddResult,
+  JenkinsConfigView,
+  JenkinsJob,
+  JenkinsStatus,
+} from '../../../../shared/types';
 import { CAPYGIT_API, errorMessage } from '../../core/api/capygit-api';
 import { RepositoryStore } from '../../core/state/repository.store';
+import { BottomPanelStore } from '../../layout/bottom-panel/bottom-panel.store';
 
 export const JENKINS_REFRESH_MS = 10_000;
 
@@ -42,13 +48,17 @@ export function groupByBranch(jobs: readonly JenkinsJob[]): JenkinsGroup[] {
 }
 
 /**
- * Último build dos jobs do Jenkins ligados ao repositório aberto, consultado a cada 10 s.
- * Com a janela escondida (minimizada ou em outra área de trabalho), pausa e retoma ao voltar.
+ * Último build dos jobs do Jenkins ligados ao repositório aberto. As abas por branch vêm do
+ * arquivo do projeto, sem rede; o Jenkins só é consultado (na hora e a cada 10 s) enquanto
+ * uma aba do Jenkins está aberta e a janela está visível.
  */
 @Injectable({ providedIn: 'root' })
 export class JenkinsStore {
   private readonly api = inject(CAPYGIT_API);
   private readonly repository = inject(RepositoryStore);
+  private readonly panel = inject(BottomPanelStore);
+  /** Alguma aba do Jenkins aberta no painel de baixo: só então vale ir à rede. */
+  private readonly onTab = computed(() => this.panel.active().startsWith('jenkins'));
 
   readonly config = signal<JenkinsConfigView | null>(null);
   readonly status = signal<JenkinsStatus | null>(null);
@@ -70,11 +80,10 @@ export class JenkinsStore {
 
   constructor() {
     const timer = setInterval(() => {
-      if (document.visibilityState === 'visible') void this.refresh();
+      if (document.visibilityState === 'visible' && this.onTab()) void this.refresh();
     }, JENKINS_REFRESH_MS);
     const onVisible = () => {
-      const stale = Date.now() - (this.checkedAt() ?? 0) >= JENKINS_REFRESH_MS;
-      if (document.visibilityState === 'visible' && stale) void this.refresh();
+      if (document.visibilityState === 'visible') this.refreshIfStale();
     };
     document.addEventListener('visibilitychange', onVisible);
     inject(DestroyRef).onDestroy(() => {
@@ -82,16 +91,20 @@ export class JenkinsStore {
       document.removeEventListener('visibilitychange', onVisible);
     });
 
-    // Trocar de repositório limpa a lista e consulta na hora. Depende só do id: as recargas
-    // do mesmo repositório (depois de fetch, commit…) não podem apagar as abas do Jenkins.
+    // Trocar de repositório limpa a lista e lê os jobs gravados (sem rede). Depende só do id:
+    // as recargas do mesmo repositório (depois de fetch, commit…) não apagam as abas.
     effect(() => {
       const repoId = this.repoId();
       untracked(() => {
         this.status.set(null);
         this.lastJobs.set([]);
         this.checkedAt.set(null);
-        if (repoId) void this.refresh();
+        if (repoId) void this.loadSaved(repoId).then(() => this.refreshIfStale());
       });
+    });
+    // Abriu uma aba do Jenkins: consulta se a última consulta já passou dos 10 s.
+    effect(() => {
+      if (this.onTab()) untracked(() => this.refreshIfStale());
     });
     void this.loadConfig();
   }
@@ -101,6 +114,24 @@ export class JenkinsStore {
       this.config.set(await this.api.invoke('jenkins:config'));
     } catch {
       // Fora do Electron (interface no navegador): sem Jenkins.
+    }
+  }
+
+  private refreshIfStale(): void {
+    const stale = Date.now() - (this.checkedAt() ?? 0) >= JENKINS_REFRESH_MS;
+    if (stale && this.onTab() && document.visibilityState === 'visible') void this.refresh();
+  }
+
+  /** Abas na hora de abrir o repositório, a partir do arquivo do projeto. */
+  private async loadSaved(repoId: string): Promise<void> {
+    try {
+      const jobs = await this.api.invoke('jenkins:saved', { repoId });
+      // Uma consulta ao Jenkins que já voltou tem dados melhores: não os troca.
+      if (this.repository.repo()?.id !== repoId || this.checkedAt()) return;
+      if (jobs === null) this.status.set({ kind: 'unconfigured' });
+      else this.lastJobs.set(jobs);
+    } catch {
+      // Sem os jobs gravados, as abas aparecem na primeira consulta ao Jenkins.
     }
   }
 
@@ -126,11 +157,12 @@ export class JenkinsStore {
   }
 
   /** Valida no Jenkins (existe, não repetido) e grava no arquivo do projeto. */
-  async addJob(job: string, branch: string): Promise<void> {
+  async addJob(job: string, branch: string): Promise<JenkinsAddResult> {
     const repoId = this.repository.repo()?.id;
-    if (!repoId) return;
-    await this.api.invoke('jenkins:addJob', { repoId, job, branch });
-    await this.refreshNow();
+    if (!repoId) return { added: [], failed: [] };
+    const result = await this.api.invoke('jenkins:addJob', { repoId, job, branch });
+    if (result.added.length) await this.refreshNow();
+    return result;
   }
 
   async removeJob(job: string): Promise<void> {

@@ -2,9 +2,11 @@ import type { AppInfo } from './app-info';
 import type { UpdateState } from './update';
 import type { ProjectSettings } from './project-settings';
 import type {
+  JenkinsAddResult,
   JenkinsConfigInput,
   JenkinsConfigView,
   JenkinsExportResult,
+  JenkinsJob,
   JenkinsLog,
   JenkinsRun,
   JenkinsStatus,
@@ -155,8 +157,14 @@ export interface IpcContract {
   'jenkins:test': { request: JenkinsConfigInput; response: JenkinsTestResult };
   /** Último build de cada job do Jenkins que usa um remoto deste repositório. */
   'jenkins:status': { request: RepoRequest; response: JenkinsStatus };
+  /** Jobs do arquivo do projeto, sem ir ao Jenkins; `null` sem Jenkins configurado. */
+  'jenkins:saved': { request: RepoRequest; response: JenkinsJob[] | null };
   /** Adiciona à mão um job (nome no Jenkins ou link) ligado a uma branch; recusa repetidos. */
-  'jenkins:addJob': { request: RepoRequest & { job: string; branch: string }; response: void };
+  /** `job` aceita vários nomes separados por vírgula. */
+  'jenkins:addJob': {
+    request: RepoRequest & { job: string; branch: string };
+    response: JenkinsAddResult;
+  };
   /** Tira da lista um job adicionado à mão. */
   'jenkins:removeJob': { request: RepoRequest & { job: string }; response: void };
   /** Mostra ou esconde um job nas abas (fica gravado no arquivo do projeto). */
@@ -267,6 +275,7 @@ const channels: Record<IpcChannel, true> = {
   'jenkins:saveConfig': true,
   'jenkins:test': true,
   'jenkins:status': true,
+  'jenkins:saved': true,
   'jenkins:open': true,
   'jenkins:addJob': true,
   'jenkins:removeJob': true,

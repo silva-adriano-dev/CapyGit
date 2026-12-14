@@ -19,6 +19,7 @@ const MAIN_BRANCHES = ['master', 'main', 'develop', 'develop-teste'];
 
     .error {
       margin: 0;
+      white-space: pre-line;
       padding: 8px 10px;
       color: var(--capy-danger);
       font-size: 11.5px;
@@ -113,18 +114,26 @@ const MAIN_BRANCHES = ['master', 'main', 'develop', 'develop-teste'];
         </ul>
       </div>
       <label class="field">
-        <span class="field__label">Nome do job no Jenkins</span>
+        <span class="field__label">
+          Nome do job no Jenkins
+          @if (count() > 1) {
+            · <strong>{{ count() }} jobs</strong>
+          }
+        </span>
         <input
           class="field__input mono"
-          placeholder="pasta/nome-do-job"
+          placeholder="pasta/nome-do-job, outro-job, …"
           [value]="job()"
           (input)="job.set($any($event.target).value); error.set(null)"
         />
       </label>
       <p class="hint">
         Use o nome como aparece no painel do Jenkins, com as pastas separadas por "/", ou cole o
-        link da página do job.
+        link da página do job. Para adicionar vários de uma vez, separe por vírgula.
       </p>
+      @if (added(); as added) {
+        <p class="hint" role="status">{{ added }}</p>
+      }
       @if (error(); as error) {
         <p class="error" role="alert">{{ error }}</p>
       }
@@ -169,6 +178,14 @@ export class JenkinsAddJobDialog {
     );
   });
   protected readonly error = signal<string | null>(null);
+  /** Quando só parte entrou: diz quais foram adicionados, e o campo fica com os recusados. */
+  protected readonly added = signal<string | null>(null);
+  protected readonly count = computed(
+    () =>
+      this.job()
+        .split(/[,;\n]/)
+        .filter((part) => part.trim()).length,
+  );
   protected readonly busy = signal(false);
   protected readonly valid = computed(() => !!this.branch() && !!this.job().trim());
 
@@ -190,8 +207,18 @@ export class JenkinsAddJobDialog {
     if (!this.valid() || this.busy()) return;
     this.busy.set(true);
     try {
-      await this.jenkins.addJob(this.job(), this.branch());
-      this.ref.close();
+      const result = await this.jenkins.addJob(this.job(), this.branch());
+      if (!result.failed.length) {
+        this.ref.close();
+        return;
+      }
+      this.added.set(
+        result.added.length
+          ? `Adicionado${result.added.length > 1 ? 's' : ''}: ${result.added.join(', ')}.`
+          : null,
+      );
+      this.job.set(result.failed.map((item) => item.job).join(', '));
+      this.error.set(result.failed.map((item) => item.message).join('\n'));
     } catch (error) {
       this.error.set(errorMessage(error));
     } finally {

@@ -5,8 +5,10 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { runGit } from '../git/git-runner';
 import {
   dontAskPushTo,
+  readJenkinsIgnored,
   readJenkinsJobs,
   readProjectSettings,
+  writeJenkinsIgnored,
   writeJenkinsJobs,
 } from './project-settings';
 
@@ -64,5 +66,18 @@ describe('configurações do projeto em .git/capygit.json', () => {
       'loja/api',
       'loja/deploy',
     ]);
+  });
+
+  it('guarda os jobs ignorados sem mexer na lista de jobs', async () => {
+    await writeJenkinsJobs(root, [
+      { job: 'loja/api', branch: 'develop', origin: 'automatic', visible: true },
+    ]);
+    await writeJenkinsIgnored(root, ['loja/velho', 'loja/velho']);
+    expect(await readJenkinsIgnored(root)).toEqual(['loja/velho']);
+    expect((await readJenkinsJobs(root)).map((job) => job.job)).toEqual(['loja/api']);
+
+    await writeJenkinsIgnored(root, []);
+    const saved = JSON.parse(readFileSync(join(root, '.git', 'capygit.json'), 'utf8'));
+    expect(saved.jenkins).not.toHaveProperty('ignorados');
   });
 });

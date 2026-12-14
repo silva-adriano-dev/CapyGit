@@ -108,3 +108,9 @@ export type JenkinsStatus =
   | { readonly kind: 'unconfigured' }
   | { readonly kind: 'unreachable'; readonly message: string }
   | { readonly kind: 'ok'; readonly jobs: readonly JenkinsJob[]; readonly checkedAt: number };
+
+/** Resultado de adicionar vários jobs de uma vez: os que entraram e os recusados, com o motivo. */
+export interface JenkinsAddResult {
+  readonly added: readonly string[];
+  readonly failed: readonly { readonly job: string; readonly message: string }[];
+}

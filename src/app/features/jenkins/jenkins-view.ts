@@ -15,6 +15,7 @@ import { DialogService } from '../../shared/dialog/dialog.service';
 import { Icon } from '../../shared/icon/icon';
 import { BuildState, buildState, formatDuration, STATE_LABEL } from './jenkins-format';
 import { JenkinsStages } from './jenkins-stages';
+import { removeJenkinsJob } from './jenkins-remove';
 import { JENKINS_REFRESH_MS, JenkinsGroup, JenkinsStore } from './jenkins.store';
 
 const NAME_WIDTH_KEY = 'capygit.jenkins.larguraNome';
@@ -209,16 +210,14 @@ function loadNameWidth(): number {
                     <app-icon name="terminal" [size]="12" />
                   </button>
                 }
-                @if (job.origin === 'manual') {
-                  <button
-                    type="button"
-                    class="jenkins__icon-button"
-                    title="Tirar este job da lista"
-                    (click)="$event.stopPropagation(); remove(job)"
-                  >
-                    <app-icon name="trash" [size]="12" />
-                  </button>
-                }
+                <button
+                  type="button"
+                  class="jenkins__icon-button"
+                  title="Excluir este job da lista"
+                  (click)="$event.stopPropagation(); remove(job)"
+                >
+                  <app-icon name="trash" [size]="12" />
+                </button>
                 <button
                   type="button"
                   class="jenkins__icon-button"
@@ -399,19 +398,8 @@ export class JenkinsView {
     void this.dialogs.jenkinsAddJob();
   }
 
-  protected async remove(job: JenkinsJob): Promise<void> {
-    const confirmed = await this.dialogs.confirm({
-      title: 'Tirar o job da lista?',
-      message: `O job ${job.name} deixa de aparecer neste repositório. Nada muda no Jenkins.`,
-      confirmLabel: 'Tirar da lista',
-      danger: true,
-    });
-    if (!confirmed) return;
-    try {
-      await this.jenkins.removeJob(job.name);
-    } catch (error) {
-      this.notifications.show('error', errorMessage(error));
-    }
+  protected remove(job: JenkinsJob): Promise<void> {
+    return removeJenkinsJob(job, this.dialogs, this.jenkins, this.notifications);
   }
 
   protected async exportAll(): Promise<void> {

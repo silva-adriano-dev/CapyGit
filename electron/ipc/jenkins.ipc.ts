@@ -6,8 +6,14 @@ import type { JenkinsConfigInput, SavedJenkinsJob } from '../../shared/types';
 import { runGit } from '../services/git/git-runner';
 import { parseRemotes } from '../services/git/parsers';
 import type { JenkinsConfigStore } from '../services/jenkins/jenkins-config';
+import { splitJobs } from '../services/jenkins/jenkins-parse';
 import { mergeDetected, type JenkinsService } from '../services/jenkins/jenkins-service';
-import { readJenkinsJobs, writeJenkinsJobs } from '../services/repo/project-settings';
+import {
+  readJenkinsIgnored,
+  readJenkinsJobs,
+  writeJenkinsIgnored,
+  writeJenkinsJobs,
+} from '../services/repo/project-settings';
 import type { RecentRepos } from '../services/repo/recent-repos';
 import type { RepoRegistry } from '../services/repo/repo-registry';
 import { refName, text } from '../utils/validate';
@@ -55,6 +61,7 @@ export function registerJenkinsIpc({
       remotes.flatMap((remote) => [remote.fetchUrl, remote.pushUrl]),
       remotes.map((remote) => remote.name),
       saved,
+      await readJenkinsIgnored(root),
     );
     // Os detectados ficam no arquivo do projeto junto com os manuais. Relê o arquivo antes de
     // gravar: um job adicionado durante a consulta não pode se perder.
@@ -64,22 +71,58 @@ export function registerJenkinsIpc({
     return result.status;
   });
 
+  handle('jenkins:saved', async (request) => {
+    const root = registry.require(request?.repoId);
+    return jenkins.savedJobs(await readJenkinsJobs(root));
+  });
+
   handle('jenkins:addJob', async (request) => {
     const root = registry.require(request?.repoId);
     const branch = refName(request?.branch, 'branch');
-    const saved = await readJenkinsJobs(root);
-    const job = await jenkins.validateNewJob(text(request?.job, 'job'), saved);
-    await writeJenkinsJobs(root, [...saved, { job, branch, origin: 'manual', visible: true }]);
+    const inputs = splitJobs(text(request?.job, 'job'));
+    if (!inputs.length) throw new Error('Informe o nome do job como aparece no Jenkins.');
+    const saved = [...(await readJenkinsJobs(root))];
+    const added: string[] = [];
+    const failed: { job: string; message: string }[] = [];
+    for (const input of inputs) {
+      try {
+        // Valida contra a lista já com os anteriores: repetidos na mesma entrada são recusados.
+        const job = await jenkins.validateNewJob(input, saved);
+        saved.push({ job, branch, origin: 'manual', visible: true });
+        added.push(job);
+      } catch (error) {
+        failed.push({
+          job: input,
+          message: error instanceof Error ? error.message : String(error),
+        });
+      }
+    }
+    if (added.length) {
+      await writeJenkinsJobs(root, saved);
+      // Adicionar à mão um job que tinha sido excluído o tira dos ignorados.
+      const ignored = await readJenkinsIgnored(root);
+      if (ignored.some((name) => added.includes(name)))
+        await writeJenkinsIgnored(
+          root,
+          ignored.filter((name) => !added.includes(name)),
+        );
+    }
+    return { added, failed };
   });
 
   handle('jenkins:removeJob', async (request) => {
     const root = registry.require(request?.repoId);
     const job = text(request?.job, 'job');
     const saved = await readJenkinsJobs(root);
+    const removed = saved.find((item) => item.job === job);
+    if (!removed) return;
     await writeJenkinsJobs(
       root,
-      saved.filter((item) => !(item.job === job && item.origin === 'manual')),
+      saved.filter((item) => item.job !== job),
     );
+    // Um automático excluído voltaria na próxima consulta: fica na lista de ignorados.
+    if (removed.origin === 'automatic')
+      await writeJenkinsIgnored(root, [...(await readJenkinsIgnored(root)), job]);
   });
 
   handle('jenkins:setVisible', async (request) => {

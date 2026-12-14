@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  splitJobs,
   branchName,
   cleanConsole,
   parseRuns,
@@ -171,5 +172,11 @@ describe('etapas e console', () => {
     const esc = String.fromCharCode(27);
     const raw = `${esc}[8mha:AAAA${esc}[0m[Pipeline] sh\n${esc}[31mERRO${esc}[0m: falhou`;
     expect(cleanConsole(raw)).toBe('[Pipeline] sh\nERRO: falhou');
+  });
+});
+
+describe('splitJobs', () => {
+  it('separa por vírgula, ponto e vírgula ou linha e ignora vazios', () => {
+    expect(splitJobs(' a/b , c;\nd,, ')).toEqual(['a/b', 'c', 'd']);
   });
 });

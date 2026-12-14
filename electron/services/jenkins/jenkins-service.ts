@@ -77,12 +77,17 @@ export class JenkinsService {
     remoteUrls: readonly string[],
     remoteNames: readonly string[],
     saved: readonly SavedJenkinsJob[],
+    ignored: readonly string[] = [],
   ): Promise<{ status: JenkinsStatus; detected: MatchedJob[] }> {
     const credentials = this.config.credentials();
     if (!credentials) return { status: { kind: 'unconfigured' }, detected: [] };
     try {
       const root = await this.get<{ jobs?: RawJob[] }>(credentials, `api/json?tree=${JOBS_TREE}`);
-      const detected = matchJobs(root.jobs, remoteUrls, remoteNames);
+      // Os que o usuário excluiu não voltam pela detecção.
+      const skip = new Set(ignored);
+      const detected = matchJobs(root.jobs, remoteUrls, remoteNames).filter(
+        (found) => !skip.has(found.path.join('/')),
+      );
       const { merged, unsaved } = mergeDetected(saved, detected);
       const entries = [
         ...merged.map((job) => ({ ...job, branch: job.branch as string | null })),
@@ -151,6 +156,24 @@ export class JenkinsService {
       throw error;
     }
     return name;
+  }
+
+  /**
+   * Jobs gravados no arquivo do projeto, sem consultar o Jenkins: dão as abas por branch na
+   * hora de abrir o repositório. `null` quando o Jenkins não está configurado.
+   */
+  savedJobs(saved: readonly SavedJenkinsJob[]): JenkinsJob[] | null {
+    const credentials = this.config.credentials();
+    if (!credentials) return null;
+    return saved.map((job) => ({
+      name: job.job,
+      url: jobUrl(credentials.url, job.job.split('/')),
+      branch: job.branch,
+      origin: job.origin,
+      missing: false,
+      visible: job.visible,
+      lastBuild: null,
+    }));
   }
 
   /** Só abre no navegador endereços do Jenkins configurado. */

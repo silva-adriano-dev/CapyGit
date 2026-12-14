@@ -2,6 +2,7 @@ import { Component, computed, DestroyRef, inject, signal } from '@angular/core';
 import { DialogRef } from '@angular/cdk/dialog';
 import type { JenkinsJob, JenkinsRun, JenkinsStageDetail } from '../../../../shared/types';
 import { errorMessage } from '../../core/api/capygit-api';
+import { NotificationsStore } from '../../core/notifications/notifications.store';
 import { relativeDate } from '../../shared/format/format';
 import { DialogService } from '../../shared/dialog/dialog.service';
 import { Icon } from '../../shared/icon/icon';
@@ -12,6 +13,7 @@ import {
   stageState,
   STATE_LABEL,
 } from './jenkins-format';
+import { removeJenkinsJob } from './jenkins-remove';
 import { JenkinsStore } from './jenkins.store';
 
 /** Enquanto um build roda, as execuções do job são relidas neste intervalo. */
@@ -397,6 +399,9 @@ interface TimelineBar {
               <button type="button" class="head-action" (click)="openInJenkins(job.url)">
                 <app-icon name="external" [size]="12" /> Abrir no Jenkins
               </button>
+              <button type="button" class="head-action" (click)="remove(job)">
+                <app-icon name="trash" [size]="12" /> Excluir da lista
+              </button>
             </div>
 
             @if (error(); as message) {
@@ -521,6 +526,7 @@ export class JenkinsManageDialog {
   protected readonly ref = inject(DialogRef);
   private readonly jenkins = inject(JenkinsStore);
   private readonly dialogs = inject(DialogService);
+  private readonly notifications = inject(NotificationsStore);
 
   protected readonly now = signal(Date.now());
   protected readonly selectedUrl = signal<string | null>(null);
@@ -671,6 +677,10 @@ export class JenkinsManageDialog {
       buildUrl: run.url,
       stage: stage?.name,
     });
+  }
+
+  protected remove(job: JenkinsJob): Promise<void> {
+    return removeJenkinsJob(job, this.dialogs, this.jenkins, this.notifications);
   }
 
   protected openInJenkins(url: string): void {

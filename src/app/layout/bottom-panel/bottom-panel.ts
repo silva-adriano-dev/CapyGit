@@ -1,4 +1,4 @@
-import { Component, computed, inject } from '@angular/core';
+import { Component, computed, DestroyRef, effect, inject, signal, untracked } from '@angular/core';
 import { CommandLogStore } from '../../core/command-log/command-log.store';
 import { RepositoryStore } from '../../core/state/repository.store';
 import { ConflictsView } from '../../features/conflicts/conflicts-view';
@@ -38,6 +38,7 @@ const TABS: readonly BottomTab[] = [
           [attr.aria-selected]="tab.id === active()"
           aria-controls="bottom-tabpanel"
           [tabindex]="tab.id === active() ? 0 : -1"
+          [class.bottom-panel__tab--flash]="tab.id === flashing()"
           (click)="panel.show(tab.id)"
           (keydown)="moveFocus($event, index)"
         >
@@ -117,8 +118,59 @@ export class BottomPanel {
     const id = this.active();
     return id.startsWith('jenkins') ? 'jenkins' : id;
   });
+  /** Aba que pisca depois de trocar de branch, para chamar a atenção. */
+  protected readonly flashing = signal<BottomTabId | null>(null);
+  /** Branch para a qual se acabou de trocar, esperando a aba do Jenkins dela. */
+  private readonly pendingBranch = signal<{ branch: string; since: number } | null>(null);
+  private flashTimer: ReturnType<typeof setTimeout> | undefined;
+
   protected readonly conflictCount = computed(() => this.store.status()?.conflicted.length ?? 0);
   protected readonly commandCount = computed(() => this.log.entries().length);
+
+  constructor() {
+    // Trocou de branch no mesmo repositório: guarda para abrir a aba do Jenkins dela.
+    let last: { repoId: string; branch: string | null } | null = null;
+    effect(() => {
+      const repo = this.store.repo();
+      const current = repo ? { repoId: repo.id, branch: repo.currentBranch ?? null } : null;
+      const changed =
+        !!last &&
+        !!current?.branch &&
+        last.repoId === current.repoId &&
+        last.branch !== current.branch;
+      last = current;
+      if (changed && current?.branch)
+        untracked(() =>
+          this.pendingBranch.set({ branch: current.branch as string, since: Date.now() }),
+        );
+    });
+    // Abre a aba quando ela existe; se uma consulta ao Jenkins termina sem ela, desiste.
+    effect(() => {
+      const pending = this.pendingBranch();
+      if (!pending) return;
+      const id: BottomTabId = `jenkins:${pending.branch}`;
+      const found = this.tabs().some((tab) => tab.id === id);
+      const checkedAt = this.jenkins.checkedAt();
+      untracked(() => {
+        if (found) {
+          this.pendingBranch.set(null);
+          this.panel.show(id);
+          this.flash(id);
+        } else if (checkedAt && checkedAt > pending.since) {
+          this.pendingBranch.set(null);
+        }
+      });
+    });
+    inject(DestroyRef).onDestroy(() => clearTimeout(this.flashTimer));
+  }
+
+  private flash(id: BottomTabId): void {
+    clearTimeout(this.flashTimer);
+    this.flashing.set(null);
+    // Um quadro depois, para a animação recomeçar se a mesma aba piscar de novo.
+    requestAnimationFrame(() => this.flashing.set(id));
+    this.flashTimer = setTimeout(() => this.flashing.set(null), 2400);
+  }
 
   /** Setas esquerda/direita percorrem as abas, como pede o padrão WAI-ARIA de tabs. */
   protected moveFocus(event: KeyboardEvent, index: number): void {

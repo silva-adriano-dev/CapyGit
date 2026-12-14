@@ -76,3 +76,15 @@
   padding: 12px 16px;
   color: var(--capy-text-faint);
 }
+
+// Depois de trocar de branch: a aba do Jenkins dela pisca para chamar a atenção.
+.bottom-panel__tab--flash {
+  animation: bottom-tab-flash 0.8s ease-in-out 3;
+}
+
+@keyframes bottom-tab-flash {
+  50% {
+    color: var(--capy-on-accent);
+    background: var(--capy-accent);
+  }
+}

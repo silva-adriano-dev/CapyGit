@@ -115,6 +115,10 @@ describe('JenkinsService', () => {
         },
       ],
     });
+
+    const ignoring = await service.status([remote], ['origin'], [], ['api develop']);
+    expect(ignoring.detected).toEqual([]);
+    expect(ignoring.status).toMatchObject({ kind: 'ok', jobs: [] });
   });
 
   it('explica quando o Jenkins está fora do ar ou recusa o token', async () => {
@@ -164,6 +168,27 @@ describe('jobs gravados e manuais', () => {
     },
     'job/loja/job/deploy-prod/api/json': { name: 'deploy-prod' },
   };
+
+  it('lista os jobs gravados sem ir ao Jenkins', () => {
+    const calls: string[] = [];
+    const service = new JenkinsService(config, respond(routes, calls));
+    expect(
+      service.savedJobs([
+        { job: 'loja/deploy-prod', branch: 'master', origin: 'manual', visible: false },
+      ]),
+    ).toEqual([
+      {
+        name: 'loja/deploy-prod',
+        url: jobUrl(BASE, ['loja', 'deploy-prod']),
+        branch: 'master',
+        origin: 'manual',
+        missing: false,
+        visible: false,
+        lastBuild: null,
+      },
+    ]);
+    expect(calls).toEqual([]);
+  });
 
   it('mostra o job manual na branch escolhida e marca os que sumiram do Jenkins', async () => {
     const service = new JenkinsService(config, respond(routes, []));
