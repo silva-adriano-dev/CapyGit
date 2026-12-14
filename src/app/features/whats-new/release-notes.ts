@@ -6,6 +6,16 @@ export interface ReleaseNotes {
 
 export const RELEASE_NOTES: readonly ReleaseNotes[] = [
   {
+    version: '0.10.0',
+    changes: [
+      'Integração com o Jenkins: uma aba por branch (Jenkins · master, Jenkins · develop…) ao lado do Console, com o último build de cada job, a etapa em andamento ou a que falhou, atualizada a cada 10 segundos.',
+      'Os jobs do repositório são achados pela URL do Git; os que não usam essa URL podem ser adicionados à mão, escolhendo a branch remota com busca.',
+      'Os jobs ficam no .git/capygit.json de cada repositório, e um botão exporta os de todos os repositórios num arquivo só.',
+      'Endereço, usuário e API token do Jenkins em Configurar, com teste de conexão. O token fica cifrado no cofre de senhas do sistema.',
+      'Sem VPN, a aba avisa que o Jenkins está inacessível e mantém o último resultado na tela.',
+    ],
+  },
+  {
     version: '0.9.0',
     changes: [
       'Barra lateral mais leve: cada seção abre ao clicar no nome e o app lembra como você deixou. Na primeira vez, só Local vem aberta.',

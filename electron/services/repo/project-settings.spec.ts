@@ -3,7 +3,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { runGit } from '../git/git-runner';
-import { dontAskPushTo, readProjectSettings } from './project-settings';
+import {
+  dontAskPushTo,
+  readJenkinsJobs,
+  readProjectSettings,
+  writeJenkinsJobs,
+} from './project-settings';
 
 let root: string;
 
@@ -36,5 +41,27 @@ describe('configurações do projeto em .git/capygit.json', () => {
   it('arquivo corrompido volta ao padrão', async () => {
     writeFileSync(join(root, '.git', 'capygit.json'), '{quebrado');
     expect((await readProjectSettings(root)).confirmPushTo).toContain('master');
+  });
+
+  it('guarda os jobs do Jenkins sem repetir e sem apagar o resto', async () => {
+    const file = join(root, '.git', 'capygit.json');
+    await dontAskPushTo(root, 'develop');
+    await writeJenkinsJobs(root, [
+      { job: 'loja/api', branch: 'develop', origin: 'automatic' },
+      { job: 'loja/deploy', branch: 'master', origin: 'manual' },
+    ]);
+    const saved = JSON.parse(readFileSync(file, 'utf8'));
+    expect(saved.push.naoPerguntar).toEqual(['develop']);
+    expect(saved.jenkins.jobs).toEqual([
+      { job: 'loja/api', branch: 'develop', origem: 'automatico' },
+      { job: 'loja/deploy', branch: 'master', origem: 'manual' },
+    ]);
+
+    saved.jenkins.jobs.push({ job: 'loja/api', branch: 'master', origem: 'manual' });
+    writeFileSync(file, JSON.stringify(saved));
+    expect((await readJenkinsJobs(root)).map((job) => job.job)).toEqual([
+      'loja/api',
+      'loja/deploy',
+    ]);
   });
 });

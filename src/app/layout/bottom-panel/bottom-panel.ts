@@ -3,6 +3,8 @@ import { CommandLogStore } from '../../core/command-log/command-log.store';
 import { RepositoryStore } from '../../core/state/repository.store';
 import { ConflictsView } from '../../features/conflicts/conflicts-view';
 import { ConsoleView } from '../../features/console/console-view';
+import { JenkinsGroup, JenkinsStore } from '../../features/jenkins/jenkins.store';
+import { JenkinsView } from '../../features/jenkins/jenkins-view';
 import { Icon } from '../../shared/icon/icon';
 import { IconName } from '../../shared/icon/icons';
 import { BottomPanelStore, BottomTabId } from './bottom-panel.store';
@@ -11,6 +13,8 @@ interface BottomTab {
   readonly id: BottomTabId;
   readonly label: string;
   readonly icon: IconName;
+  /** Abas do Jenkins: os jobs da branch (ou `null` na aba única, sem jobs). */
+  readonly group?: JenkinsGroup | null;
 }
 
 const TABS: readonly BottomTab[] = [
@@ -21,19 +25,19 @@ const TABS: readonly BottomTab[] = [
 
 @Component({
   selector: 'app-bottom-panel',
-  imports: [ConflictsView, ConsoleView, Icon],
+  imports: [ConflictsView, ConsoleView, Icon, JenkinsView],
   styleUrl: './bottom-panel.scss',
   template: `
     <div class="bottom-panel__tabs" role="tablist" aria-label="Painel inferior">
-      @for (tab of tabs; track tab.id; let index = $index) {
+      @for (tab of tabs(); track tab.id; let index = $index) {
         <button
           type="button"
           role="tab"
           class="bottom-panel__tab"
           [id]="'bottom-tab-' + tab.id"
-          [attr.aria-selected]="tab.id === panel.active()"
+          [attr.aria-selected]="tab.id === active()"
           aria-controls="bottom-tabpanel"
-          [tabindex]="tab.id === panel.active() ? 0 : -1"
+          [tabindex]="tab.id === active() ? 0 : -1"
           (click)="panel.show(tab.id)"
           (keydown)="moveFocus($event, index)"
         >
@@ -45,6 +49,14 @@ const TABS: readonly BottomTab[] = [
           @if (tab.id === 'console' && commandCount()) {
             <span class="badge">{{ commandCount() }}</span>
           }
+          @if (tab.group?.running) {
+            <span class="bottom-panel__dot bottom-panel__dot--running" title="Build rodando"></span>
+          } @else if (tab.group?.failed) {
+            <span
+              class="bottom-panel__dot bottom-panel__dot--failed"
+              title="Último build falhou"
+            ></span>
+          }
         </button>
       }
     </div>
@@ -52,9 +64,9 @@ const TABS: readonly BottomTab[] = [
       id="bottom-tabpanel"
       class="bottom-panel__content"
       role="tabpanel"
-      [attr.aria-labelledby]="'bottom-tab-' + panel.active()"
+      [attr.aria-labelledby]="'bottom-tab-' + active()"
     >
-      @switch (panel.active()) {
+      @switch (activeKind()) {
         @case ('conflicts') {
           <app-conflicts-view />
         }
@@ -66,6 +78,9 @@ const TABS: readonly BottomTab[] = [
         @case ('console') {
           <app-console-view />
         }
+        @case ('jenkins') {
+          <app-jenkins-view [group]="activeTab()?.group ?? null" />
+        }
       }
     </div>
   `,
@@ -75,7 +90,33 @@ export class BottomPanel {
   private readonly store = inject(RepositoryStore);
   private readonly log = inject(CommandLogStore);
 
-  protected readonly tabs = TABS;
+  private readonly jenkins = inject(JenkinsStore);
+
+  /** Fixas + uma aba "Jenkins · branch" por branch com jobs (ou "Jenkins", se não há nenhum). */
+  protected readonly tabs = computed<readonly BottomTab[]>(() => {
+    if (!this.store.repo()) return TABS;
+    const groups = this.jenkins.groups();
+    const jenkinsTabs: BottomTab[] = groups.length
+      ? groups.map((group) => ({
+          id: `jenkins:${group.branch ?? '*'}`,
+          label: group.label,
+          icon: 'layers',
+          group,
+        }))
+      : [{ id: 'jenkins', label: 'Jenkins', icon: 'layers', group: null }];
+    return [...TABS, ...jenkinsTabs];
+  });
+  /** Se a aba escolhida sumiu (outro repositório, outra branch), volta ao console. */
+  protected readonly activeTab = computed(
+    () =>
+      this.tabs().find((tab) => tab.id === this.panel.active()) ??
+      this.tabs().find((tab) => tab.id === 'console'),
+  );
+  protected readonly active = computed(() => this.activeTab()?.id ?? 'console');
+  protected readonly activeKind = computed(() => {
+    const id = this.active();
+    return id.startsWith('jenkins') ? 'jenkins' : id;
+  });
   protected readonly conflictCount = computed(() => this.store.status()?.conflicted.length ?? 0);
   protected readonly commandCount = computed(() => this.log.entries().length);
 
@@ -84,8 +125,9 @@ export class BottomPanel {
     const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;
     if (step === 0) return;
     event.preventDefault();
-    const next = (index + step + TABS.length) % TABS.length;
-    this.panel.show(TABS[next].id);
+    const tabs = this.tabs();
+    const next = (index + step + tabs.length) % tabs.length;
+    this.panel.show(tabs[next].id);
     const tabList = (event.currentTarget as HTMLElement).parentElement;
     (tabList?.children[next] as HTMLElement | undefined)?.focus();
   }

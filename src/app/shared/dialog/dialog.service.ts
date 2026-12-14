@@ -51,6 +51,20 @@ export class DialogService {
     return firstValueFrom(ref.closed);
   }
 
+  /** Endereço, usuário e API token do Jenkins. */
+  async jenkinsConfig(): Promise<void> {
+    const { JenkinsConfigDialog } = await import('../../features/jenkins/jenkins-config-dialog');
+    const ref = this.dialog.open(JenkinsConfigDialog, { panelClass: 'dialog-panel' });
+    await firstValueFrom(ref.closed);
+  }
+
+  /** Liga à mão um job do Jenkins a uma branch remota. */
+  async jenkinsAddJob(): Promise<void> {
+    const { JenkinsAddJobDialog } = await import('../../features/jenkins/jenkins-add-job-dialog');
+    const ref = this.dialog.open(JenkinsAddJobDialog, { panelClass: 'dialog-panel' });
+    await firstValueFrom(ref.closed);
+  }
+
   /** Confirmação de push para branch protegida; cancelar ou fechar conta como não. */
   async protectedPush(data: ProtectedPushDialogData): Promise<ProtectedPushDialogResult> {
     const { ProtectedPushDialog } = await import('./protected-push-dialog');

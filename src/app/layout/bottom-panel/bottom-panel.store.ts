@@ -1,6 +1,7 @@
 import { Injectable, signal } from '@angular/core';
 
-export type BottomTabId = 'conflicts' | 'history' | 'console';
+/** `jenkins:<branch>` é uma aba por branch com jobs; `jenkins` é a aba única sem jobs. */
+export type BottomTabId = 'conflicts' | 'history' | 'console' | 'jenkins' | `jenkins:${string}`;
 
 @Injectable({ providedIn: 'root' })
 export class BottomPanelStore {

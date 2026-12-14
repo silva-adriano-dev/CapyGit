@@ -2,6 +2,13 @@ import type { AppInfo } from './app-info';
 import type { UpdateState } from './update';
 import type { ProjectSettings } from './project-settings';
 import type {
+  JenkinsConfigInput,
+  JenkinsConfigView,
+  JenkinsExportResult,
+  JenkinsStatus,
+  JenkinsTestResult,
+} from './jenkins';
+import type {
   BranchSyncStatus,
   CheckoutKind,
   CommandLogEntry,
@@ -135,6 +142,21 @@ export interface IpcContract {
   'git:fetchBackground': { request: RepoRequest; response: void };
   'git:pull': { request: RepoRequest; response: void };
   'git:push': { request: RepoRequest; response: void };
+
+  'jenkins:config': { request: void; response: JenkinsConfigView };
+  'jenkins:saveConfig': { request: JenkinsConfigInput; response: JenkinsConfigView };
+  /** Testa a conexão com os dados do formulário, antes de salvar. */
+  'jenkins:test': { request: JenkinsConfigInput; response: JenkinsTestResult };
+  /** Último build de cada job do Jenkins que usa um remoto deste repositório. */
+  'jenkins:status': { request: RepoRequest; response: JenkinsStatus };
+  /** Adiciona à mão um job (nome no Jenkins ou link) ligado a uma branch; recusa repetidos. */
+  'jenkins:addJob': { request: RepoRequest & { job: string; branch: string }; response: void };
+  /** Tira da lista um job adicionado à mão. */
+  'jenkins:removeJob': { request: RepoRequest & { job: string }; response: void };
+  /** Grava num arquivo os jobs de todos os repositórios recentes; `null` se cancelar. */
+  'jenkins:export': { request: void; response: JenkinsExportResult | null };
+  /** Abre um build no navegador; só aceita endereços do Jenkins configurado. */
+  'jenkins:open': { request: { url: string }; response: void };
 }
 
 /** Eventos main → renderer. */
@@ -225,6 +247,14 @@ const channels: Record<IpcChannel, true> = {
   'git:fetchBackground': true,
   'git:pull': true,
   'git:push': true,
+  'jenkins:config': true,
+  'jenkins:saveConfig': true,
+  'jenkins:test': true,
+  'jenkins:status': true,
+  'jenkins:open': true,
+  'jenkins:addJob': true,
+  'jenkins:removeJob': true,
+  'jenkins:export': true,
 };
 
 const events: Record<IpcEvent, true> = {

@@ -1,16 +1,19 @@
-import { app, BrowserWindow, shell } from 'electron';
+import { app, BrowserWindow, net, safeStorage, shell } from 'electron';
 import { autoUpdater } from 'electron-updater';
 import { join, sep } from 'node:path';
 import { registerAppIpc } from './ipc/app.ipc';
 import { registerAskpassIpc } from './ipc/askpass.ipc';
 import { emit } from './ipc/emit';
 import { registerGitIpc } from './ipc/git.ipc';
+import { registerJenkinsIpc } from './ipc/jenkins.ipc';
 import { registerRepoIpc } from './ipc/repo.ipc';
 import { registerUpdateIpc } from './ipc/update.ipc';
 import { AskpassBroker } from './services/askpass/askpass-broker';
 import { AskpassServer } from './services/askpass/askpass-server';
 import { onGitCommand, setGitEnvironment } from './services/git/git-runner';
 import { RepoQueue } from './services/git/repo-queue';
+import { JenkinsConfigStore } from './services/jenkins/jenkins-config';
+import { JenkinsService } from './services/jenkins/jenkins-service';
 import { RecentRepos } from './services/repo/recent-repos';
 import { RepoRegistry } from './services/repo/repo-registry';
 import { UpdateService } from './services/update/update-service';
@@ -33,6 +36,12 @@ const devServerUrl = process.argv
   ?.slice(DEV_SERVER_FLAG.length);
 
 registerAppScheme();
+
+// No Linux, o cofre padrão do Electron no KDE (KWallet direto) costuma falhar. O Secret Service
+// (libsecret) é atendido tanto pelo GNOME Keyring quanto pelo KWallet 6, então serve aos dois.
+if (process.platform === 'linux' && !app.commandLine.hasSwitch('password-store')) {
+  app.commandLine.appendSwitch('password-store', 'gnome-libsecret');
+}
 
 function createMainWindow(): BrowserWindow {
   const window = new BrowserWindow({
@@ -107,6 +116,16 @@ void app.whenReady().then(() => {
   registerAskpassIpc(askpass);
   registerRepoIpc({ registry, recent });
   registerGitIpc({ registry, queue: new RepoQueue() });
+  const jenkinsConfig = new JenkinsConfigStore(
+    join(app.getPath('userData'), 'jenkins.json'),
+    safeStorage,
+  );
+  registerJenkinsIpc({
+    registry,
+    recent,
+    config: jenkinsConfig,
+    jenkins: new JenkinsService(jenkinsConfig, (url, init) => net.fetch(url, init)),
+  });
   createMainWindow();
 
   app.on('activate', () => {

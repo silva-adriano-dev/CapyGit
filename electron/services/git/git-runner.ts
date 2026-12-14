@@ -24,6 +24,8 @@ export interface GitRunOptions {
   readonly interactive?: boolean;
   /** Encerra o comando se passar desse tempo. */
   readonly timeoutMs?: number;
+  /** Leitura repetida em segundo plano (como a do Jenkins): não aparece no console. */
+  readonly quiet?: boolean;
 }
 
 type CommandListener = (entry: CommandLogEntry) => void;
@@ -85,15 +87,16 @@ export function runGit(
       const error = ok
         ? undefined
         : cleanErrorMessage(spawnError ?? stderr) || `git saiu com código ${exitCode}`;
-      commandListener?.({
-        id: nextCommandId++,
-        cwd,
-        args,
-        startedAt,
-        durationMs: Date.now() - startedAt,
-        exitCode,
-        error,
-      });
+      if (!options.quiet)
+        commandListener?.({
+          id: nextCommandId++,
+          cwd,
+          args,
+          startedAt,
+          durationMs: Date.now() - startedAt,
+          exitCode,
+          error,
+        });
       if (ok) resolve(Buffer.concat(stdout).toString('utf8'));
       else reject(new GitError(error ?? '', exitCode, args));
     };

@@ -1,6 +1,10 @@
 import { readFile, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { DEFAULT_CONFIRM_PUSH_TO, type ProjectSettings } from '../../../shared/types';
+import {
+  DEFAULT_CONFIRM_PUSH_TO,
+  type ProjectSettings,
+  type SavedJenkinsJob,
+} from '../../../shared/types';
 import { runGit } from '../git/git-runner';
 
 /** Nome do arquivo, dentro da pasta `.git` do repositório: nunca vira alteração nem commit. */
@@ -14,11 +18,16 @@ interface SettingsFile {
     /** Branches para as quais o usuário marcou "Não perguntar novamente". */
     naoPerguntar?: unknown;
   };
+  jenkins?: {
+    /** `{ job, branch, origem: 'automatico' | 'manual' }`, sem repetir o mesmo job. */
+    jobs?: unknown;
+  };
   [other: string]: unknown;
 }
 
 async function settingsPath(root: string): Promise<string> {
-  const gitDir = (await runGit(root, ['rev-parse', '--absolute-git-dir'])).trim();
+  // Lido a cada consulta ao Jenkins: não polui o console de comandos.
+  const gitDir = (await runGit(root, ['rev-parse', '--absolute-git-dir'], { quiet: true })).trim();
   return join(gitDir, SETTINGS_FILE);
 }
 
@@ -58,9 +67,56 @@ export async function dontAskPushTo(root: string, target: string): Promise<Proje
     ...file,
     push: { ...file.push, confirmarBranches: current.confirmPushTo, naoPerguntar: dontAsk },
   };
-  // Grava num temporário e renomeia: o arquivo nunca fica pela metade.
-  const temporary = `${path}.tmp`;
-  await writeFile(temporary, `${JSON.stringify(next, null, 2)}\n`, 'utf8');
-  await rename(temporary, path);
+  await writeSettings(path, next);
   return { confirmPushTo: current.confirmPushTo, dontAskPushTo: dontAsk };
+}
+
+/** Grava num temporário e renomeia: o arquivo nunca fica pela metade. */
+async function writeSettings(path: string, file: SettingsFile): Promise<void> {
+  const temporary = `${path}.tmp`;
+  await writeFile(temporary, `${JSON.stringify(file, null, 2)}\n`, 'utf8');
+  await rename(temporary, path);
+}
+
+function parseJenkinsJobs(value: unknown): SavedJenkinsJob[] {
+  if (!Array.isArray(value)) return [];
+  const seen = new Set<string>();
+  const jobs: SavedJenkinsJob[] = [];
+  for (const item of value as { job?: unknown; branch?: unknown; origem?: unknown }[]) {
+    if (typeof item?.job !== 'string' || !item.job.trim() || seen.has(item.job)) continue;
+    if (typeof item.branch !== 'string' || !item.branch.trim()) continue;
+    seen.add(item.job);
+    jobs.push({
+      job: item.job,
+      branch: item.branch,
+      origin: item.origem === 'manual' ? 'manual' : 'automatic',
+    });
+  }
+  return jobs;
+}
+
+/** Jobs do Jenkins ligados ao repositório (detectados e adicionados à mão). */
+export async function readJenkinsJobs(root: string): Promise<SavedJenkinsJob[]> {
+  const file = await readFileSafe(await settingsPath(root));
+  return parseJenkinsJobs(file.jenkins?.jobs);
+}
+
+/** Substitui a lista de jobs do Jenkins, preservando o resto do arquivo. */
+export async function writeJenkinsJobs(
+  root: string,
+  jobs: readonly SavedJenkinsJob[],
+): Promise<void> {
+  const path = await settingsPath(root);
+  const file = await readFileSafe(path);
+  await writeSettings(path, {
+    ...file,
+    jenkins: {
+      ...file.jenkins,
+      jobs: jobs.map((job) => ({
+        job: job.job,
+        branch: job.branch,
+        origem: job.origin === 'manual' ? 'manual' : 'automatico',
+      })),
+    },
+  });
 }

@@ -1,0 +1,253 @@
+:host {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  --state: var(--capy-text-faint);
+}
+
+.jenkins__bar {
+  display: flex;
+  flex: none;
+  gap: 6px;
+  align-items: center;
+  height: 30px;
+  padding: 0 12px;
+  border-bottom: 1px solid color-mix(in srgb, var(--capy-border) 60%, transparent);
+}
+
+.jenkins__checked {
+  flex: 1;
+  color: var(--capy-text-faint);
+  font-size: 11px;
+}
+
+.jenkins__action {
+  display: inline-flex;
+  gap: 5px;
+  align-items: center;
+  height: 22px;
+  padding: 0 8px;
+  color: var(--capy-text-muted);
+  font: inherit;
+  font-size: 11px;
+  background: none;
+  border: 0;
+  border-radius: var(--capy-radius);
+  cursor: pointer;
+
+  &:hover:not(:disabled) {
+    color: var(--capy-text);
+    background: var(--capy-hover);
+  }
+
+  &:disabled {
+    cursor: default;
+    opacity: 0.6;
+  }
+}
+
+.jenkins__spin {
+  animation: jenkins-spin 0.8s linear infinite;
+}
+
+.jenkins__warning {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  margin: 8px 12px 0;
+  padding: 7px 10px;
+  color: var(--capy-danger);
+  font-size: 11.5px;
+  background: var(--capy-danger-soft);
+  border-radius: var(--capy-radius);
+}
+
+.jenkins__stale {
+  color: var(--capy-text-muted);
+}
+
+.jenkins__list {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: 4px 0;
+  overflow: auto;
+  list-style: none;
+}
+
+.jenkins__job {
+  position: relative;
+  display: grid;
+  grid-template-columns: 20px minmax(120px, 280px) 44px minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: center;
+  height: 32px;
+  padding: 0 12px;
+
+  &:hover {
+    background: var(--capy-hover);
+  }
+
+  &[data-state='success'] {
+    --state: var(--capy-success);
+  }
+
+  &[data-state='failure'] {
+    --state: var(--capy-danger);
+  }
+
+  &[data-state='unstable'] {
+    --state: var(--capy-lane-6);
+  }
+
+  &[data-state='running'] {
+    --state: var(--capy-accent);
+  }
+}
+
+.jenkins__status {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  color: var(--state);
+  background: color-mix(in srgb, var(--state) 14%, transparent);
+  border-radius: 50%;
+}
+
+.jenkins__pulse {
+  width: 8px;
+  height: 8px;
+  background: var(--state);
+  border-radius: 50%;
+  animation: jenkins-pulse 1.2s ease-in-out infinite;
+}
+
+.jenkins__name {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  min-width: 0;
+  font-weight: 500;
+}
+
+.jenkins__ellipsis {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.jenkins__tag {
+  flex: none;
+  padding: 0 5px;
+  color: var(--capy-text-faint);
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  border: 1px solid var(--capy-border-strong);
+  border-radius: 4px;
+}
+
+.jenkins__detail--missing {
+  color: var(--capy-danger);
+}
+
+.jenkins__actions {
+  display: flex;
+  gap: 2px;
+}
+
+.jenkins__number {
+  color: var(--capy-text-faint);
+  font-family: var(--capy-font-mono);
+  font-size: 11px;
+}
+
+.jenkins__detail {
+  overflow: hidden;
+  color: var(--capy-text-muted);
+  font-size: 11.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+
+  strong {
+    color: var(--capy-text);
+    font-weight: 550;
+  }
+}
+
+.jenkins__state {
+  color: var(--state);
+  font-weight: 600;
+}
+
+// Barra fina na base da linha: tempo decorrido sobre a duração estimada pelo Jenkins.
+.jenkins__progress {
+  position: absolute;
+  right: 12px;
+  bottom: 3px;
+  left: 42px;
+  height: 2px;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--state) 15%, transparent);
+  border-radius: 1px;
+
+  span {
+    display: block;
+    height: 100%;
+    background: var(--state);
+    transition: width 1s linear;
+  }
+}
+
+.jenkins__icon-button {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  color: var(--capy-text-faint);
+  background: none;
+  border: 0;
+  border-radius: var(--capy-radius);
+  cursor: pointer;
+
+  &:hover:not(:disabled) {
+    color: var(--capy-text);
+    background: var(--capy-hover);
+  }
+
+  &:disabled {
+    cursor: default;
+    opacity: 0.4;
+  }
+}
+
+.jenkins__empty {
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+  padding: 14px 16px;
+  color: var(--capy-text-muted);
+
+  p {
+    margin: 0;
+  }
+}
+
+@keyframes jenkins-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes jenkins-pulse {
+  50% {
+    opacity: 0.35;
+    transform: scale(0.7);
+  }
+}
