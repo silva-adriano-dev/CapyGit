@@ -9,6 +9,11 @@ files:
 asar: true
 asarUnpack:
   - dist-electron/electron/askpass-helper.js
+  # Terminal: o binário nativo e, no Windows, o conpty.dll/OpenConsole.exe rodam fora do asar.
+  - node_modules/node-pty/**
+# O node-pty usa N-API: o binário já serve para o Electron (prebuilds no Windows, compilado no
+# npm ci no Linux). Recompilar aqui só arriscaria quebrar o build do Windows.
+npmRebuild: false
 publish:
   provider: github
   owner: silva-adriano-dev

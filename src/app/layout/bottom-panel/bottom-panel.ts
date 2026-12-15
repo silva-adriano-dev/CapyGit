@@ -5,6 +5,7 @@ import { ConflictsView } from '../../features/conflicts/conflicts-view';
 import { ConsoleView } from '../../features/console/console-view';
 import { JenkinsGroup, JenkinsStore } from '../../features/jenkins/jenkins.store';
 import { JenkinsView } from '../../features/jenkins/jenkins-view';
+import { TerminalView } from '../../features/terminal/terminal-view';
 import { Icon } from '../../shared/icon/icon';
 import { IconName } from '../../shared/icon/icons';
 import { BottomPanelStore, BottomTabId } from './bottom-panel.store';
@@ -21,11 +22,12 @@ const TABS: readonly BottomTab[] = [
   { id: 'conflicts', label: 'Conflitos', icon: 'merge' },
   { id: 'history', label: 'Histórico do arquivo', icon: 'history' },
   { id: 'console', label: 'Console', icon: 'terminal' },
+  { id: 'terminal', label: 'Terminal', icon: 'monitor' },
 ];
 
 @Component({
   selector: 'app-bottom-panel',
-  imports: [ConflictsView, ConsoleView, Icon, JenkinsView],
+  imports: [ConflictsView, ConsoleView, Icon, JenkinsView, TerminalView],
   styleUrl: './bottom-panel.scss',
   template: `
     <div class="bottom-panel__tabs" role="tablist" aria-label="Painel inferior">
@@ -78,6 +80,9 @@ const TABS: readonly BottomTab[] = [
         }
         @case ('console') {
           <app-console-view />
+        }
+        @case ('terminal') {
+          <app-terminal-view />
         }
         @case ('jenkins') {
           <app-jenkins-view [group]="activeTab()?.group ?? null" />

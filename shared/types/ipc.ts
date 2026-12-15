@@ -12,6 +12,7 @@ import type {
   JenkinsStatus,
   JenkinsTestResult,
 } from './jenkins';
+import type { TerminalSession, TerminalShell } from './terminal';
 import type {
   BranchSyncStatus,
   CheckoutKind,
@@ -180,6 +181,17 @@ export interface IpcContract {
   'jenkins:export': { request: void; response: JenkinsExportResult | null };
   /** Abre um build no navegador; só aceita endereços do Jenkins configurado. */
   'jenkins:open': { request: { url: string }; response: void };
+  /** Shells encontrados no sistema; o primeiro é o padrão. */
+  'terminal:shells': { request: void; response: TerminalShell[] };
+  'terminal:create': {
+    request: RepoRequest & { shellId: string; cols: number; rows: number };
+    response: TerminalSession;
+  };
+  'terminal:write': { request: { id: string; data: string }; response: void };
+  'terminal:resize': { request: { id: string; cols: number; rows: number }; response: void };
+  'terminal:kill': { request: { id: string }; response: void };
+  /** Texto da área de transferência, para colar no terminal. */
+  'terminal:clipboard': { request: void; response: string };
 }
 
 /** Eventos main → renderer. */
@@ -198,6 +210,9 @@ export interface IpcEvents {
   'git:command': CommandLogEntry;
   'op:progress': OperationProgress;
   'update:state': UpdateState;
+  /** Saída do terminal, em pedaços. */
+  'terminal:data': { id: string; data: string };
+  'terminal:exit': { id: string; code: number };
 }
 
 export type IpcChannel = keyof IpcContract;
@@ -283,6 +298,12 @@ const channels: Record<IpcChannel, true> = {
   'jenkins:setVisible': true,
   'jenkins:runs': true,
   'jenkins:log': true,
+  'terminal:shells': true,
+  'terminal:create': true,
+  'terminal:write': true,
+  'terminal:resize': true,
+  'terminal:kill': true,
+  'terminal:clipboard': true,
 };
 
 const events: Record<IpcEvent, true> = {
@@ -291,6 +312,8 @@ const events: Record<IpcEvent, true> = {
   'git:command': true,
   'op:progress': true,
   'update:state': true,
+  'terminal:data': true,
+  'terminal:exit': true,
 };
 
 /** O `Record` acima obriga a listar todo canal do contrato: esquecer um quebra a compilação. */

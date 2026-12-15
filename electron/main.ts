@@ -6,6 +6,10 @@ import { registerAskpassIpc } from './ipc/askpass.ipc';
 import { emit } from './ipc/emit';
 import { registerGitIpc } from './ipc/git.ipc';
 import { registerJenkinsIpc } from './ipc/jenkins.ipc';
+import { registerTerminalIpc } from './ipc/terminal.ipc';
+import { TerminalService } from './services/terminal/terminal-service';
+import { detectShells, findClaudeDir } from './services/terminal/terminal-shells';
+import { spawnPty } from './services/terminal/node-pty';
 import { registerRepoIpc } from './ipc/repo.ipc';
 import { registerUpdateIpc } from './ipc/update.ipc';
 import { AskpassBroker } from './services/askpass/askpass-broker';
@@ -126,6 +130,14 @@ void app.whenReady().then(() => {
     config: jenkinsConfig,
     jenkins: new JenkinsService(jenkinsConfig, (url, init) => net.fetch(url, init)),
   });
+  const terminals = new TerminalService(
+    spawnPty,
+    () => detectShells(),
+    process.env,
+    () => findClaudeDir(),
+  );
+  app.on('will-quit', () => terminals.killAll());
+  registerTerminalIpc({ registry, terminals });
   createMainWindow();
 
   app.on('activate', () => {

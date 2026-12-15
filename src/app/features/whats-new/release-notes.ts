@@ -6,6 +6,15 @@ export interface ReleaseNotes {
 
 export const RELEASE_NOTES: readonly ReleaseNotes[] = [
   {
+    version: '0.13.0',
+    changes: [
+      'Nova aba Terminal: um terminal de verdade dentro do CapyGit, já na pasta do repositório. Escolha o shell (PowerShell, Prompt de Comando, Git Bash, WSL, bash…) e abra quantos quiser.',
+      'A opção Claude abre o terminal já rodando o Claude Code; quando ele termina, o terminal continua aberto.',
+      'O merge agora sempre cria o commit de merge: uma hotfix mesclada na develop aparece como merge na árvore, e não como um commit feito direto na develop.',
+      'Dois cliques numa branch remota com a local diferente perguntam se você quer resetar a local para o estado da remota.',
+    ],
+  },
+  {
     version: '0.12.0',
     changes: [
       'Abrir um repositório ficou mais leve: o Jenkins só é consultado enquanto uma aba do Jenkins está aberta. As abas por branch aparecem na hora, lidas do arquivo do projeto.',

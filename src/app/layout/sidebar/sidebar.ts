@@ -143,9 +143,12 @@ function loadOpenSections(): ReadonlySet<SectionId> {
                   class="sidebar__item"
                   [style.--depth]="row.depth + 1"
                   [class.sidebar__item--selected]="row.item.sha === selectedSha()"
-                  [title]="row.item.name + ' — duplo clique para checkout (cria a branch local)'"
+                  [title]="
+                    row.item.name +
+                    ' — duplo clique: checkout; se a local estiver diferente, pergunta se reseta para a remota'
+                  "
                   (click)="selectCommit(row.item.sha)"
-                  (dblclick)="actions.checkout(row.item.name, 'remote')"
+                  (dblclick)="actions.openRemoteBranch(row.item)"
                   draggable="true"
                   (dragstart)="drag.start($event, dragged(row.item, 'remote'))"
                   (dragend)="drag.end()"

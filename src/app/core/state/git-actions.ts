@@ -1,5 +1,6 @@
 import { computed, inject, Injectable, signal } from '@angular/core';
 import type {
+  Branch,
   BranchSyncStatus,
   CheckoutKind,
   CommitMessage,
@@ -225,6 +226,56 @@ export class GitActions {
       { ref, kind },
       `Checkout de ${shortRef(ref)}`,
     );
+  }
+
+  /**
+   * Duplo clique numa branch remota. Sem branch local correspondente, cria e faz checkout.
+   * Se a local já existe e está diferente, pergunta se reseta a local para a remota.
+   */
+  async openRemoteBranch(remote: Branch): Promise<void> {
+    const short = remote.remote ? remote.name.slice(remote.remote.length + 1) : remote.name;
+    const local =
+      this.store.localBranches().find((branch) => branch.upstream === remote.name) ??
+      this.store.localBranches().find((branch) => branch.name === short);
+    if (!local) {
+      await this.checkout(remote.name, 'remote');
+      return;
+    }
+    if (local.sha === remote.sha) {
+      if (!local.isCurrent) await this.checkout(local.name, 'local');
+      else this.notifications.show('info', `${local.name} já está igual a ${remote.name}.`);
+      return;
+    }
+    const pending = local.isCurrent ? this.store.changeCount() : 0;
+    const confirmed = await this.dialogs.confirm({
+      title: `Resetar ${local.name} para ${remote.name}?`,
+      message:
+        `${local.name} está diferente de ${remote.name} e vai ficar igual a ela. Commits que só existem na local deixam de ter branch` +
+        (pending
+          ? ` e ${plural(pending, 'a alteração não commitada é descartada', `as ${pending} alterações não commitadas são descartadas`)}.`
+          : '.') +
+        (local.isCurrent ? '' : ` Depois faz checkout de ${local.name}.`),
+      confirmLabel: 'Resetar para a remota',
+      danger: true,
+    });
+    if (!confirmed) return;
+    if (local.isCurrent) {
+      await this.write(
+        'Reset',
+        'git:reset',
+        { sha: remote.sha, mode: 'hard' },
+        `${local.name} agora é igual a ${remote.name}`,
+      );
+    } else if (
+      await this.write(
+        'Reset de branch',
+        'git:branchMove',
+        { name: local.name, target: remote.name },
+        `${local.name} agora é igual a ${remote.name}`,
+      )
+    ) {
+      await this.checkout(local.name, 'local');
+    }
   }
 
   async checkoutCommit(sha: string): Promise<void> {

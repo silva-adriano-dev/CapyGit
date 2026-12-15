@@ -323,9 +323,13 @@ export async function reset(root: string, sha: string, mode: ResetMode): Promise
 // `core.editor=true` aceita a mensagem padrão sem abrir editor (não há terminal no app).
 const NO_EDITOR = ['-c', 'core.editor=true'];
 
-/** Merge de `ref` na branch atual. Com conflitos o Git sai com erro e o repositório fica em merge. */
+/**
+ * Merge de `ref` na branch atual. Com conflitos o Git sai com erro e o repositório fica em merge.
+ * Sempre cria o commit de merge (`--no-ff`): mesmo quando daria para só avançar a branch, a
+ * árvore mostra de onde os commits vieram (ex.: hotfix mesclada na develop).
+ */
 export async function merge(root: string, ref: string): Promise<void> {
-  await runGit(root, [...NO_EDITOR, 'merge', '--no-edit', ref]);
+  await runGit(root, [...NO_EDITOR, 'merge', '--no-ff', '--no-edit', ref]);
 }
 
 /** Rebase de `branch` (ou da branch atual) sobre `onto`. Com `branch`, o Git faz checkout dela antes. */

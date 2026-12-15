@@ -198,6 +198,10 @@ describe('git-service com repositório real', () => {
     await git.checkout(root, 'main', 'local');
     await git.merge(root, 'feature');
     expect(readFileSync(join(root, 'b.txt'), 'utf8')).toBe('b\n');
+    // Daria fast-forward (feature está à frente da main), mas o commit de merge é criado.
+    const [mergeCommit] = await git.readLog(root, 0, 1);
+    expect(mergeCommit.subject).toBe("Merge branch 'feature'");
+    expect(mergeCommit.parents).toHaveLength(2);
 
     await git.createBranch(root, 'antiga', undefined, false);
     await git.moveBranch(root, 'antiga', 'feature');
