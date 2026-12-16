@@ -1,6 +1,9 @@
 import { Injectable, signal } from '@angular/core';
 
-export type PanelId = 'sidebar' | 'details' | 'bottom';
+export type PanelId = 'sidebar' | 'details' | 'bottom' | 'tabs';
+
+/** Onde ficam as abas dos repositórios abertos: barra no topo ou lista na lateral esquerda. */
+export type TabsPosition = 'top' | 'side';
 
 interface PanelLimits {
   readonly initial: number;
@@ -12,9 +15,11 @@ export const PANEL_LIMITS: Readonly<Record<PanelId, PanelLimits>> = {
   sidebar: { initial: 240, min: 160, max: 480 },
   details: { initial: 340, min: 240, max: 640 },
   bottom: { initial: 180, min: 120, max: 600 },
+  tabs: { initial: 200, min: 140, max: 400 },
 };
 
 const STORAGE_KEY = 'capygit.panels';
+const TABS_POSITION_KEY = 'capygit.tabsPosition';
 
 export function clampPanelSize(panel: PanelId, size: number): number {
   const { min, max } = PANEL_LIMITS[panel];
@@ -29,6 +34,15 @@ export class PanelLayoutStore {
   readonly sidebar = () => this.sizes().sidebar;
   readonly details = () => this.sizes().details;
   readonly bottom = () => this.sizes().bottom;
+  readonly tabs = () => this.sizes().tabs;
+
+  private readonly position = signal<TabsPosition>(readStoredPosition());
+  readonly tabsPosition = this.position.asReadonly();
+
+  setTabsPosition(position: TabsPosition): void {
+    this.position.set(position);
+    localStorage.setItem(TABS_POSITION_KEY, position);
+  }
 
   resize(panel: PanelId, size: number): void {
     this.sizes.update((sizes) => ({ ...sizes, [panel]: clampPanelSize(panel, size) }));
@@ -45,6 +59,7 @@ function readStoredSizes(): Record<PanelId, number> {
     sidebar: PANEL_LIMITS.sidebar.initial,
     details: PANEL_LIMITS.details.initial,
     bottom: PANEL_LIMITS.bottom.initial,
+    tabs: PANEL_LIMITS.tabs.initial,
   };
   try {
     const stored = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}') as Partial<
@@ -58,4 +73,8 @@ function readStoredSizes(): Record<PanelId, number> {
     // Valor corrompido: volta aos tamanhos padrão.
   }
   return defaults;
+}
+
+function readStoredPosition(): TabsPosition {
+  return localStorage.getItem(TABS_POSITION_KEY) === 'side' ? 'side' : 'top';
 }

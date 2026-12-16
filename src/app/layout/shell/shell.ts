@@ -1,4 +1,4 @@
-import { Component, inject } from '@angular/core';
+import { Component, computed, inject } from '@angular/core';
 import { RepositoryStore } from '../../core/state/repository.store';
 import { BranchDropMenu } from '../../features/branch-drag/branch-drop-menu';
 import { ConflictResolver } from '../../features/conflict-resolver/conflict-resolver';
@@ -34,9 +34,20 @@ import { Toolbar } from '../toolbar/toolbar';
   ],
   styleUrl: './shell.scss',
   template: `
-    <app-tab-bar />
+    @if (!sideTabs()) {
+      <app-tab-bar />
+    }
     <app-toolbar />
     <div class="shell__workspace">
+      @if (sideTabs()) {
+        <app-tab-bar [style.width.px]="layout.tabs()" />
+        <app-resize-handle
+          panel="tabs"
+          orientation="vertical"
+          [direction]="1"
+          label="Redimensionar lista de repositórios"
+        />
+      }
       <app-sidebar [style.width.px]="layout.sidebar()" />
       <app-resize-handle
         panel="sidebar"
@@ -85,4 +96,5 @@ import { Toolbar } from '../toolbar/toolbar';
 export class Shell {
   protected readonly layout = inject(PanelLayoutStore);
   protected readonly store = inject(RepositoryStore);
+  protected readonly sideTabs = computed(() => this.layout.tabsPosition() === 'side');
 }

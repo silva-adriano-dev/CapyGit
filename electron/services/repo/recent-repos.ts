@@ -2,9 +2,10 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { basename } from 'node:path';
 import type { RecentRepo } from '../../../shared/types';
 
-const MAX_RECENT = 12;
-
-/** Repositórios abertos recentemente (R5), guardados num JSON na pasta de dados do app. */
+/**
+ * Repositórios abertos recentemente (R5), guardados num JSON na pasta de dados do app. Não há
+ * limite: só saem da lista quando a pessoa remove.
+ */
 export class RecentRepos {
   constructor(private readonly file: string) {}
 
@@ -27,9 +28,8 @@ export class RecentRepos {
   }
 
   private save(repos: RecentRepo[]): RecentRepo[] {
-    const trimmed = repos.slice(0, MAX_RECENT);
-    writeFileSync(this.file, JSON.stringify(trimmed, null, 2));
-    return trimmed;
+    writeFileSync(this.file, JSON.stringify(repos, null, 2));
+    return repos;
   }
 }
 

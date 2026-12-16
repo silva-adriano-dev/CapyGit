@@ -6,6 +6,13 @@ export interface ReleaseNotes {
 
 export const RELEASE_NOTES: readonly ReleaseNotes[] = [
   {
+    version: '0.14.0',
+    changes: [
+      'Os repositórios não somem mais: a lista de recentes não tem limite, e todas as abas abertas voltam ao reiniciar. Um repositório só sai da lista quando você remove.',
+      'As abas dos repositórios podem ficar numa lista na lateral esquerda, com rolagem e largura ajustável. O botão ao lado do "+" alterna entre o topo e a lateral.',
+    ],
+  },
+  {
     version: '0.13.0',
     changes: [
       'Nova aba Terminal: um terminal de verdade dentro do CapyGit, já na pasta do repositório. Escolha o shell (PowerShell, Prompt de Comando, Git Bash, WSL, bash…) e abra quantos quiser.',

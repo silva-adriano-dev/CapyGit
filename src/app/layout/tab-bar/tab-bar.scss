@@ -82,6 +82,12 @@
   white-space: nowrap;
 }
 
+.tab-bar__actions {
+  display: flex;
+  flex: none;
+  align-items: flex-end;
+}
+
 .tab-bar__new {
   flex: none;
   width: 26px;
@@ -122,4 +128,76 @@
 
 .cdk-drag-animating {
   transition: transform 200ms cubic-bezier(0, 0, 0.2, 1);
+}
+
+/* Modo lateral: lista vertical à esquerda, com rolagem quando há muitos repositórios. */
+:host(.tab-bar--side) {
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: stretch;
+  min-height: 0;
+  padding: 6px 6px 8px;
+  border-right: 1px solid var(--capy-border);
+  border-bottom: 0;
+
+  .tab-bar__brand {
+    grid-row: 1;
+    grid-column: 1;
+    min-width: 0;
+    padding: 0 4px;
+  }
+
+  .tab-bar__actions {
+    grid-row: 1;
+    grid-column: 2;
+    align-items: center;
+  }
+
+  .tab-bar__new {
+    margin: 0 0 0 2px;
+  }
+
+  > .tab-bar__tab {
+    grid-row: 2;
+    grid-column: 1 / -1;
+    margin-top: 6px;
+  }
+
+  .tab-bar__tabs {
+    flex-flow: column nowrap;
+    grid-row: 3;
+    grid-column: 1 / -1;
+    gap: 2px;
+    align-items: stretch;
+    padding-top: 6px;
+    overflow-y: auto;
+  }
+
+  .tab-bar__tab {
+    flex: none;
+    max-width: none;
+    margin-bottom: 0;
+    padding: 0 12px 0 10px;
+    border-bottom: 1px solid transparent;
+    border-radius: 6px;
+  }
+
+  .tab-bar__tab--active,
+  .tab-bar__tab--active:hover {
+    border-color: var(--capy-border);
+    box-shadow: inset 2px 0 0 var(--capy-accent);
+  }
+
+  .tab-bar__name {
+    flex: 1;
+  }
+
+  .tab-bar__placeholder {
+    flex: none;
+    width: auto;
+    margin-bottom: 0;
+    border-bottom: 1px dashed var(--capy-accent);
+    border-radius: 6px;
+  }
 }
