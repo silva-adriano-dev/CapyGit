@@ -21,4 +21,9 @@ export class AppInfoStore {
   async load(): Promise<void> {
     this.state.set(await this.api.invoke('app:info'));
   }
+
+  /** Abre a outra versão do CapyGit (que vira a padrão) e fecha esta. */
+  async switchVersion(): Promise<void> {
+    await this.api.invoke('app:switchVersion');
+  }
 }

@@ -6,6 +6,15 @@ export interface ReleaseNotes {
 
 export const RELEASE_NOTES: readonly ReleaseNotes[] = [
   {
+    version: '0.17.0',
+    changes: [
+      'Nova versão Rust do CapyGit: a mesma interface, bem mais leve (instalador de cerca de 6 MB e menos memória). No Windows, o instalador pergunta se você quer a versão Electron, a Rust ou as duas.',
+      'Com as duas instaladas, o botão "Usar a versão Rust" (ou "Electron"), ao lado da versão na barra de status, troca de versão. A escolhida passa a ser a padrão: os atalhos abrem ela até você trocar de novo.',
+      'As duas versões usam a mesma lista de repositórios.',
+      'Grafana: os logs dos ambientes de teste (tst) são buscados no Loki de homologação.',
+    ],
+  },
+  {
     version: '0.16.0',
     changes: [
       'Grafana: escolha um intervalo de datas ("de" e "até") além dos últimos minutos ou horas, e o tempo do Ao vivo (5, 10, 15 ou 30 s).',

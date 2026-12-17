@@ -7,6 +7,9 @@ import { CdkMenu, CdkMenuItem, CdkMenuTrigger } from '@angular/cdk/menu';
 import { RepositoryStore } from '../../core/state/repository.store';
 import { UpdateStore } from '../../core/update/update.store';
 import { Icon } from '../../shared/icon/icon';
+import type { AppVariant } from '../../../../shared/types';
+import { errorMessage } from '../../core/api/capygit-api';
+import { NotificationsStore } from '../../core/notifications/notifications.store';
 
 const GIT_STATUS_LABEL: Readonly<Record<GitAvailability, string>> = {
   checking: 'Procurando o Git…',
@@ -115,6 +118,20 @@ const GIT_STATUS_LABEL: Readonly<Record<GitAvailability, string>> = {
         {{ downloading.percent }}%
       </span>
     }
+    @if (appInfo.info()?.alternate; as alternate) {
+      <button
+        type="button"
+        class="status-bar__update"
+        [title]="
+          'Abre o ' +
+          alternate.name +
+          ' e fecha este. Ele passa a ser a versão padrão: os atalhos abrem ele até você trocar de novo pelo mesmo botão.'
+        "
+        (click)="switchVersion()"
+      >
+        <app-icon name="refresh" [size]="12" /> Usar a versão {{ variantLabel[alternate.variant] }}
+      </button>
+    }
     @if (appInfo.info(); as info) {
       <button
         type="button"
@@ -133,6 +150,11 @@ const GIT_STATUS_LABEL: Readonly<Record<GitAvailability, string>> = {
 })
 export class StatusBar {
   protected readonly appInfo = inject(AppInfoStore);
+  private readonly notifications = inject(NotificationsStore);
+  protected readonly variantLabel: Readonly<Record<AppVariant, string>> = {
+    rust: 'Rust',
+    electron: 'Electron',
+  };
   protected readonly store = inject(RepositoryStore);
   private readonly progress = inject(ProgressStore);
   protected readonly actions = inject(GitActions);
@@ -193,4 +215,12 @@ export class StatusBar {
     const busy = this.actions.busy();
     return busy ? { label: `${busy}…`, percent: null } : null;
   });
+
+  protected async switchVersion(): Promise<void> {
+    try {
+      await this.appInfo.switchVersion();
+    } catch (error) {
+      this.notifications.show('error', errorMessage(error));
+    }
+  }
 }

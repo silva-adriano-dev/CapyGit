@@ -41,7 +41,9 @@ nsis:
   createDesktopShortcut: true
   createStartMenuShortcut: true
   shortcutName: CapyGit
-  artifactName: CapyGit-${version}-windows-instalador.${ext}
+  # Só a versão Electron: é o que a atualização automática baixa. Quem instala pela primeira vez
+  # usa o instalador único (build/instalador-unificado.nsi), que pergunta Electron, Rust ou as duas.
+  artifactName: CapyGit-${version}-windows-electron.${ext}
 portable:
   artifactName: CapyGit-${version}-windows-portatil.${ext}
 mac:

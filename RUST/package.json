@@ -1,0 +1,11 @@
+{
+  "name": "capygit-rust",
+  "private": true,
+  "description": "Ferramentas de build da versão Rust (Tauri). A interface é o Angular da raiz.",
+  "scripts": {
+    "tauri": "tauri"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.13.1"
+  }
+}

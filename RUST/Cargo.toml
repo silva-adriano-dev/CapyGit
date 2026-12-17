@@ -1,0 +1,38 @@
+[package]
+name = "capygit-rust"
+version = "0.1.0"
+description = "CapyGit com o processo principal em Rust (Tauri), usando a mesma interface Angular"
+edition = "2021"
+publish = false
+
+[lib]
+name = "capygit_rust_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
+tauri-plugin-opener = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+notify = "8"
+dirs = "6"
+getrandom = "0.3"
+ureq = { version = "3", features = ["platform-verifier"] }
+base64 = "0.22"
+regex = "1"
+keyring = { version = "3", features = ["apple-native", "windows-native", "sync-secret-service", "crypto-rust"] }
+portable-pty = "0.9"
+tauri-plugin-clipboard-manager = "2"
+urlencoding = "2"
+url = "2"
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = "s"
+panic = "abort"
+strip = true

@@ -1,4 +1,4 @@
-import { app, BrowserWindow, net, safeStorage, shell } from 'electron';
+import { app, BrowserWindow, dialog, net, safeStorage, shell } from 'electron';
 import { autoUpdater } from 'electron-updater';
 import { join, sep } from 'node:path';
 import { registerAppIpc } from './ipc/app.ipc';
@@ -12,6 +12,7 @@ import { detectShells, findClaudeDir } from './services/terminal/terminal-shells
 import { spawnPty } from './services/terminal/node-pty';
 import { registerRepoIpc } from './ipc/repo.ipc';
 import { registerUpdateIpc } from './ipc/update.ipc';
+import { AppVariants, systemVariant } from './services/app/app-variant';
 import { AskpassBroker } from './services/askpass/askpass-broker';
 import { AskpassServer } from './services/askpass/askpass-server';
 import { onGitCommand, setGitEnvironment } from './services/git/git-runner';
@@ -88,7 +89,49 @@ function blockUntrustedNavigation(window: BrowserWindow): void {
   });
 }
 
-void app.whenReady().then(() => {
+const variants = new AppVariants(
+  systemVariant({
+    packaged: app.isPackaged,
+    configDir: app.getPath('appData'),
+    execPath: process.execPath,
+  }),
+);
+
+/**
+ * Antes de abrir a janela: se a versão padrão é a Rust, abre ela e fecha esta. Com as duas
+ * instaladas e nenhuma escolhida, pergunta qual será a padrão. `true` = seguir abrindo esta.
+ */
+async function chooseVariant(): Promise<boolean> {
+  variants.recordSelf();
+  if (variants.redirectOnStart()) return false;
+  if (!variants.needsChoice()) return true;
+  const { response } = await dialog.showMessageBox({
+    type: 'question',
+    title: 'CapyGit: versão padrão',
+    message:
+      'As versões Electron e Rust do CapyGit estão instaladas. Qual delas os atalhos devem abrir?',
+    detail: 'Dá para trocar depois pelo botão ao lado da versão, na barra de status.',
+    buttons: ['Usar a Electron', 'Usar a Rust'],
+    defaultId: 0,
+    cancelId: 0,
+  });
+  if (response === 1) {
+    try {
+      variants.switchToOther();
+      return false;
+    } catch {
+      // A Rust não abriu: segue com esta.
+    }
+  }
+  variants.setDefault('electron');
+  return true;
+}
+
+void app.whenReady().then(async () => {
+  if (!(await chooseVariant())) {
+    app.quit();
+    return;
+  }
   if (devServerUrl) trustDevServer(devServerUrl);
   else serveAngularBuild(RENDERER_DIR);
 
@@ -119,7 +162,7 @@ void app.whenReady().then(() => {
   updates.start();
   app.on('will-quit', () => updates.stop());
 
-  registerAppIpc();
+  registerAppIpc(variants);
   registerUpdateIpc(updates);
   registerAskpassIpc(askpass);
   registerRepoIpc({ registry, recent });

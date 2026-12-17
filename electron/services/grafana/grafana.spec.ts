@@ -94,6 +94,10 @@ describe('fonte Loki por ambiente', () => {
     expect(sourceForEnvironment(sources, 'tst')?.uid).toBe('h');
     expect(sourceForEnvironment(sources, 'prd')?.uid).toBe('p');
     expect(sourceForEnvironment(sources, null)?.uid).toBe('padrao');
+    // Mesmo com um Loki de teste, os logs de tst são buscados no de homologação.
+    const comTeste = [...sources, { uid: 't', name: 'loki-TST', isDefault: false }];
+    expect(sourceForEnvironment(comTeste, 'tst')?.uid).toBe('h');
+    expect(sourceForEnvironment([sources[0], comTeste[3]], 'tst')?.uid).toBe('t');
     // Sem fonte com o ambiente no nome, vale a padrão.
     expect(sourceForEnvironment([sources[0]], 'tst')?.uid).toBe('padrao');
   });

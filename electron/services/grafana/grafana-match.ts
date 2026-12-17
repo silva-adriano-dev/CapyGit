@@ -7,11 +7,14 @@ const NOISE = new Set(['p', 'eks', 'k8s', 'deploy', 'build', 'pipeline', 'ci', '
 /** Rótulos do Loki que costumam separar os serviços, do mais provável para o menos. */
 export const SERVICE_LABELS = ['job', 'service_name', 'app', 'container', 'service'] as const;
 
-/** Ambientes sem Loki próprio costumam mandar os logs para o de homologação. */
+/**
+ * Em que Loki procurar cada ambiente, na ordem. Os logs de teste ficam no Loki de
+ * homologação (o de teste só vale se não houver um de homologação).
+ */
 const SOURCE_FALLBACK: Readonly<Record<string, readonly string[]>> = {
   prd: ['prd'],
   hmg: ['hmg'],
-  tst: ['tst', 'hmg'],
+  tst: ['hmg', 'tst'],
   dev: ['dev', 'hmg'],
 };
 
