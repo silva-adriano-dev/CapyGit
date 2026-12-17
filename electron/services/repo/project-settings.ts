@@ -2,6 +2,7 @@ import { readFile, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import {
   DEFAULT_CONFIRM_PUSH_TO,
+  type GrafanaService,
   type ProjectSettings,
   type SavedJenkinsJob,
 } from '../../../shared/types';
@@ -22,6 +23,12 @@ interface SettingsFile {
     /** `{ job, branch, origem: 'automatico' | 'manual', exibir? }`, sem repetir o mesmo job. */
     jobs?: unknown;
     /** Jobs detectados que o usuário excluiu: a detecção automática não os traz de volta. */
+    ignorados?: unknown;
+  };
+  grafana?: {
+    /** `{ branch, nome, fonte, consulta, jobJenkins? }`: o serviço cujos logs a aba mostra. */
+    servicos?: unknown;
+    /** Jobs do Jenkins sem logs no Loki: a busca automática não pergunta mais por eles. */
     ignorados?: unknown;
   };
   [other: string]: unknown;
@@ -80,7 +87,7 @@ async function writeSettings(path: string, file: SettingsFile): Promise<void> {
   await rename(temporary, path);
 }
 
-function parseJenkinsJobs(value: unknown): SavedJenkinsJob[] {
+export function parseJenkinsJobs(value: unknown): SavedJenkinsJob[] {
   if (!Array.isArray(value)) return [];
   const seen = new Set<string>();
   const jobs: SavedJenkinsJob[] = [];
@@ -145,4 +152,98 @@ export async function writeJenkinsIgnored(root: string, ignored: readonly string
   if (ignored.length) jenkins.ignorados = [...new Set(ignored)];
   else delete jenkins.ignorados;
   await writeSettings(path, { ...file, jenkins });
+}
+
+export function parseGrafanaServices(value: unknown): GrafanaService[] {
+  if (!Array.isArray(value)) return [];
+  const services: GrafanaService[] = [];
+  for (const item of value as {
+    branch?: unknown;
+    nome?: unknown;
+    fonte?: unknown;
+    consulta?: unknown;
+    jobJenkins?: unknown;
+  }[]) {
+    if (typeof item?.branch !== 'string' || !item.branch.trim()) continue;
+    if (typeof item.nome !== 'string' || !item.nome.trim()) continue;
+    if (typeof item.fonte !== 'string' || !item.fonte.trim()) continue;
+    if (typeof item.consulta !== 'string' || !item.consulta.trim()) continue;
+    const jenkinsJob =
+      typeof item.jobJenkins === 'string' && item.jobJenkins ? item.jobJenkins : null;
+    // Um serviço por job do Jenkins e um nome por branch.
+    if (
+      services.some(
+        (other) =>
+          other.branch === item.branch &&
+          (other.name === item.nome || (jenkinsJob && other.jenkinsJob === jenkinsJob)),
+      )
+    )
+      continue;
+    services.push({
+      branch: item.branch,
+      name: item.nome,
+      datasource: item.fonte,
+      query: item.consulta,
+      jenkinsJob,
+    });
+  }
+  return services;
+}
+
+/** Serviços do Grafana (logs do Loki) ligados às branches do repositório. */
+export async function readGrafanaServices(root: string): Promise<GrafanaService[]> {
+  const file = await readFileSafe(await settingsPath(root));
+  return parseGrafanaServices(file.grafana?.servicos);
+}
+
+/** Substitui a lista de serviços do Grafana, preservando o resto do arquivo. */
+export async function writeGrafanaServices(
+  root: string,
+  services: readonly GrafanaService[],
+): Promise<void> {
+  const path = await settingsPath(root);
+  const file = await readFileSafe(path);
+  await writeSettings(path, {
+    ...file,
+    grafana: {
+      ...file.grafana,
+      servicos: services.map((service) => ({
+        branch: service.branch,
+        nome: service.name,
+        fonte: service.datasource,
+        consulta: service.query,
+        ...(service.jenkinsJob ? { jobJenkins: service.jenkinsJob } : {}),
+      })),
+    },
+  });
+}
+
+/** Jobs do Jenkins marcados como "sem logs no Loki". */
+export async function readGrafanaIgnored(root: string): Promise<string[]> {
+  const file = await readFileSafe(await settingsPath(root));
+  return names(file.grafana?.ignorados) ?? [];
+}
+
+export async function writeGrafanaIgnored(root: string, ignored: readonly string[]): Promise<void> {
+  const path = await settingsPath(root);
+  const file = await readFileSafe(path);
+  const grafana = { ...file.grafana };
+  if (ignored.length) grafana.ignorados = [...new Set(ignored)];
+  else delete grafana.ignorados;
+  await writeSettings(path, { ...file, grafana });
+}
+
+/**
+ * Junta um serviço à lista: substitui o da mesma branch com o mesmo job do Jenkins ou o
+ * mesmo nome, e acrescenta se for novo.
+ */
+export function upsertGrafanaService(
+  services: readonly GrafanaService[],
+  service: GrafanaService,
+): GrafanaService[] {
+  const same = (other: GrafanaService) =>
+    other.branch === service.branch &&
+    (other.name === service.name ||
+      (!!service.jenkinsJob && other.jenkinsJob === service.jenkinsJob));
+  return [...services.filter((other) => !same(other)), service];
 }

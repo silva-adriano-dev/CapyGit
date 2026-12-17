@@ -5,6 +5,7 @@ import { ConflictsView } from '../../features/conflicts/conflicts-view';
 import { ConsoleView } from '../../features/console/console-view';
 import { JenkinsGroup, JenkinsStore } from '../../features/jenkins/jenkins.store';
 import { JenkinsView } from '../../features/jenkins/jenkins-view';
+import { GrafanaView } from '../../features/grafana/grafana-view';
 import { TerminalView } from '../../features/terminal/terminal-view';
 import { Icon } from '../../shared/icon/icon';
 import { IconName } from '../../shared/icon/icons';
@@ -16,6 +17,8 @@ interface BottomTab {
   readonly icon: IconName;
   /** Abas do Jenkins: os jobs da branch (ou `null` na aba única, sem jobs). */
   readonly group?: JenkinsGroup | null;
+  /** Abas do Grafana: a branch cujos logs a aba mostra. */
+  readonly branch?: string;
 }
 
 const TABS: readonly BottomTab[] = [
@@ -27,7 +30,7 @@ const TABS: readonly BottomTab[] = [
 
 @Component({
   selector: 'app-bottom-panel',
-  imports: [ConflictsView, ConsoleView, Icon, JenkinsView, TerminalView],
+  imports: [ConflictsView, ConsoleView, GrafanaView, Icon, JenkinsView, TerminalView],
   styleUrl: './bottom-panel.scss',
   template: `
     <div class="bottom-panel__tabs" role="tablist" aria-label="Painel inferior">
@@ -87,6 +90,9 @@ const TABS: readonly BottomTab[] = [
         @case ('jenkins') {
           <app-jenkins-view [group]="activeTab()?.group ?? null" />
         }
+        @case ('grafana') {
+          <app-grafana-view [branch]="activeTab()?.branch ?? ''" />
+        }
       }
     </div>
   `,
@@ -98,7 +104,10 @@ export class BottomPanel {
 
   private readonly jenkins = inject(JenkinsStore);
 
-  /** Fixas + uma aba "Jenkins · branch" por branch com jobs (ou "Jenkins", se não há nenhum). */
+  /**
+   * Fixas + uma aba "Jenkins · branch" por branch com jobs (ou "Jenkins", se não há nenhum) e,
+   * para cada uma dessas branches, uma aba "Grafana · branch" com os logs.
+   */
   protected readonly tabs = computed<readonly BottomTab[]>(() => {
     if (!this.store.repo()) return TABS;
     const groups = this.jenkins.groups();
@@ -110,7 +119,15 @@ export class BottomPanel {
           group,
         }))
       : [{ id: 'jenkins', label: 'Jenkins', icon: 'layers', group: null }];
-    return [...TABS, ...jenkinsTabs];
+    const grafanaTabs: BottomTab[] = groups
+      .filter((group) => group.branch !== null)
+      .map((group) => ({
+        id: `grafana:${group.branch}`,
+        label: `Grafana · ${group.branch}`,
+        icon: 'logs',
+        branch: group.branch as string,
+      }));
+    return [...TABS, ...jenkinsTabs, ...grafanaTabs];
   });
   /** Se a aba escolhida sumiu (outro repositório, outra branch), volta ao console. */
   protected readonly activeTab = computed(
@@ -121,19 +138,18 @@ export class BottomPanel {
   protected readonly active = computed(() => this.activeTab()?.id ?? 'console');
   protected readonly activeKind = computed(() => {
     const id = this.active();
-    return id.startsWith('jenkins') ? 'jenkins' : id;
+    if (id.startsWith('jenkins')) return 'jenkins';
+    return id.startsWith('grafana') ? 'grafana' : id;
   });
   /** Aba que pisca depois de trocar de branch, para chamar a atenção. */
   protected readonly flashing = signal<BottomTabId | null>(null);
-  /** Branch para a qual se acabou de trocar, esperando a aba do Jenkins dela. */
-  private readonly pendingBranch = signal<{ branch: string; since: number } | null>(null);
   private flashTimer: ReturnType<typeof setTimeout> | undefined;
 
   protected readonly conflictCount = computed(() => this.store.status()?.conflicted.length ?? 0);
   protected readonly commandCount = computed(() => this.log.entries().length);
 
   constructor() {
-    // Trocou de branch no mesmo repositório: guarda para abrir a aba do Jenkins dela.
+    // Trocou de branch no mesmo repositório: pede para abrir a aba do Jenkins dela.
     let last: { repoId: string; branch: string | null } | null = null;
     effect(() => {
       const repo = this.store.repo();
@@ -145,24 +161,22 @@ export class BottomPanel {
         last.branch !== current.branch;
       last = current;
       if (changed && current?.branch)
-        untracked(() =>
-          this.pendingBranch.set({ branch: current.branch as string, since: Date.now() }),
-        );
+        untracked(() => this.panel.revealJenkins(current.branch as string));
     });
     // Abre a aba quando ela existe; se uma consulta ao Jenkins termina sem ela, desiste.
     effect(() => {
-      const pending = this.pendingBranch();
+      const pending = this.panel.jenkinsRequest();
       if (!pending) return;
       const id: BottomTabId = `jenkins:${pending.branch}`;
       const found = this.tabs().some((tab) => tab.id === id);
       const checkedAt = this.jenkins.checkedAt();
       untracked(() => {
         if (found) {
-          this.pendingBranch.set(null);
+          this.panel.jenkinsRequest.set(null);
           this.panel.show(id);
           this.flash(id);
         } else if (checkedAt && checkedAt > pending.since) {
-          this.pendingBranch.set(null);
+          this.panel.jenkinsRequest.set(null);
         }
       });
     });

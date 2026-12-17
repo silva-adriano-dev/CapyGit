@@ -5,3 +5,4 @@ export * from './update';
 export * from './project-settings';
 export * from './jenkins';
 export * from './terminal';
+export * from './grafana';

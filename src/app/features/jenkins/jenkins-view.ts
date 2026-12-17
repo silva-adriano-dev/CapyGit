@@ -88,6 +88,14 @@ function loadNameWidth(): number {
       >
         <app-icon name="download" [size]="12" /> Exportar
       </button>
+      <button
+        type="button"
+        class="jenkins__action"
+        title="Ler um arquivo exportado e aplicar os jobs nos repositórios deste computador"
+        (click)="importAll()"
+      >
+        <app-icon name="folder-open" [size]="12" /> Importar
+      </button>
       <button type="button" class="jenkins__action" (click)="configure()">
         <app-icon name="settings" [size]="12" /> Configurar
       </button>
@@ -411,6 +419,23 @@ export class JenkinsView {
         `${result.jobs} ${result.jobs === 1 ? 'job' : 'jobs'} de ${result.repositories} ` +
           `${result.repositories === 1 ? 'repositório exportado' : 'repositórios exportados'} ` +
           `para ${result.path}`,
+      );
+    } catch (error) {
+      this.notifications.show('error', errorMessage(error));
+    }
+  }
+
+  protected async importAll(): Promise<void> {
+    try {
+      const result = await this.jenkins.importAll();
+      if (!result) return;
+      const missing = result.notFound.length
+        ? ` Não encontrados neste computador: ${result.notFound.join(', ')}.`
+        : '';
+      this.notifications.show(
+        result.repositories ? 'success' : 'info',
+        `${result.items} ${result.items === 1 ? 'job importado' : 'jobs importados'} em ` +
+          `${result.repositories} ${result.repositories === 1 ? 'repositório' : 'repositórios'}.${missing}`,
       );
     } catch (error) {
       this.notifications.show('error', errorMessage(error));

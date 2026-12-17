@@ -465,12 +465,14 @@ export class GitActions {
       }))
     )
       return;
-    await this.writeOrConflict(
+    const merged = await this.writeOrConflict(
       'Merge',
       'git:merge',
       { ref: source },
       `${source} mesclada em ${current}`,
     );
+    // Se a branch tem Jenkins, a aba dela abre para acompanhar o build que o merge dispara.
+    if (merged) this.bottomPanel.revealJenkins(current);
   }
 
   /** Merge de `source` em `target`; se `target` não for a atual, faz checkout dela antes. */
@@ -761,8 +763,18 @@ export class GitActions {
   }
 
   /** Conclui o merge/rebase/cherry-pick/revert em andamento depois de resolver os conflitos. */
-  continueOperation(): Promise<void> {
-    return this.writeOrConflict('Continuando', 'git:operationContinue', {}, 'Operação concluída');
+  async continueOperation(): Promise<void> {
+    const repo = this.store.repo();
+    const merging = repo?.state === 'merging' ? repo.currentBranch : null;
+    const done = await this.writeOrConflict(
+      'Continuando',
+      'git:operationContinue',
+      {},
+      'Operação concluída',
+    );
+    // Merge concluído depois dos conflitos: a aba do Jenkins da branch abre, como no merge direto.
+    if (done && merging && this.store.repo()?.state === 'clean')
+      this.bottomPanel.revealJenkins(merging);
   }
 
   async abortOperation(): Promise<void> {
@@ -894,9 +906,9 @@ export class GitActions {
     channel: C,
     request: Omit<InvokeArgs<C>[0] & object, 'repoId'>,
     success: string,
-  ): Promise<void> {
+  ): Promise<boolean> {
     const repo = this.store.repo();
-    if (!repo) return;
+    if (!repo) return false;
     const args = [{ ...request, repoId: repo.id }] as unknown as InvokeArgs<C>;
     let failure: unknown = null;
     this.busy.set(label);
@@ -921,6 +933,7 @@ export class GitActions {
     } else {
       this.notifications.show('error', errorMessage(failure));
     }
+    return !failure;
   }
 
   /** Devolve `undefined` só quando falha; canais sem resposta (void) viram `true`. */

@@ -14,6 +14,17 @@ import type {
 } from './jenkins';
 import type { TerminalSession, TerminalShell } from './terminal';
 import type {
+  GrafanaBranchState,
+  GrafanaConfigInput,
+  GrafanaConfigView,
+  GrafanaDatasource,
+  GrafanaLogResult,
+  GrafanaQuery,
+  GrafanaService,
+  GrafanaTestResult,
+  ListImportResult,
+} from './grafana';
+import type {
   BranchSyncStatus,
   CheckoutKind,
   CommandLogEntry,
@@ -181,6 +192,36 @@ export interface IpcContract {
   'jenkins:export': { request: void; response: JenkinsExportResult | null };
   /** Abre um build no navegador; só aceita endereços do Jenkins configurado. */
   'jenkins:open': { request: { url: string }; response: void };
+  /** Lê um arquivo exportado e aplica os jobs nos repositórios recentes; `null` se cancelar. */
+  'jenkins:import': { request: void; response: ListImportResult | null };
+
+  'grafana:config': { request: void; response: GrafanaConfigView };
+  'grafana:saveConfig': { request: GrafanaConfigInput; response: GrafanaConfigView };
+  /** Testa a conexão com os dados do formulário, antes de salvar. */
+  'grafana:test': { request: GrafanaConfigInput; response: GrafanaTestResult };
+  /** Serviços gravados da branch, já tentando achar no Loki os jobs do Jenkins sem serviço. */
+  'grafana:services': { request: RepoRequest & { branch: string }; response: GrafanaBranchState };
+  /** Fontes Loki que o usuário pode consultar. */
+  'grafana:datasources': { request: void; response: GrafanaDatasource[] };
+  'grafana:labels': { request: { datasource: string }; response: string[] };
+  'grafana:labelValues': {
+    request: { datasource: string; label: string };
+    response: string[];
+  };
+  /** Grava o serviço da branch (substitui o do mesmo job do Jenkins ou do mesmo nome). */
+  'grafana:saveService': { request: RepoRequest & { service: GrafanaService }; response: void };
+  'grafana:removeService': {
+    request: RepoRequest & { branch: string; name: string };
+    response: void;
+  };
+  /** Job do Jenkins sem logs no Loki: a busca automática não pergunta mais por ele. */
+  'grafana:ignoreJob': { request: RepoRequest & { jenkinsJob: string }; response: void };
+  'grafana:query': { request: GrafanaQuery; response: GrafanaLogResult };
+  /** Abre a mesma consulta no Explore do Grafana, no navegador. */
+  'grafana:open': { request: GrafanaQuery; response: void };
+  /** Grava num arquivo os serviços de todos os repositórios recentes; `null` se cancelar. */
+  'grafana:export': { request: void; response: JenkinsExportResult | null };
+  'grafana:import': { request: void; response: ListImportResult | null };
   /** Shells encontrados no sistema; o primeiro é o padrão. */
   'terminal:shells': { request: void; response: TerminalShell[] };
   'terminal:create': {
@@ -298,6 +339,21 @@ const channels: Record<IpcChannel, true> = {
   'jenkins:setVisible': true,
   'jenkins:runs': true,
   'jenkins:log': true,
+  'jenkins:import': true,
+  'grafana:config': true,
+  'grafana:saveConfig': true,
+  'grafana:test': true,
+  'grafana:services': true,
+  'grafana:datasources': true,
+  'grafana:labels': true,
+  'grafana:labelValues': true,
+  'grafana:saveService': true,
+  'grafana:removeService': true,
+  'grafana:ignoreJob': true,
+  'grafana:query': true,
+  'grafana:open': true,
+  'grafana:export': true,
+  'grafana:import': true,
   'terminal:shells': true,
   'terminal:create': true,
   'terminal:write': true,

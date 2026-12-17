@@ -7,6 +7,7 @@ import type { PromptDialogData } from './prompt-dialog';
 import type { ProtectedPushDialogData, ProtectedPushDialogResult } from './protected-push-dialog';
 import type { TagDialogData, TagDialogResult } from './tag-dialog';
 import type { JenkinsLogDialogData } from '../../features/jenkins/jenkins-log-dialog';
+import type { GrafanaServiceDialogData } from '../../features/grafana/grafana-service-dialog';
 
 @Injectable({ providedIn: 'root' })
 export class DialogService {
@@ -77,6 +78,20 @@ export class DialogService {
   async jenkinsManage(): Promise<void> {
     const { JenkinsManageDialog } = await import('../../features/jenkins/jenkins-manage-dialog');
     const ref = this.dialog.open(JenkinsManageDialog, { panelClass: 'dialog-panel' });
+    await firstValueFrom(ref.closed);
+  }
+
+  /** Endereço, usuário e senha do Grafana. */
+  async grafanaConfig(): Promise<void> {
+    const { GrafanaConfigDialog } = await import('../../features/grafana/grafana-config-dialog');
+    const ref = this.dialog.open(GrafanaConfigDialog, { panelClass: 'dialog-panel' });
+    await firstValueFrom(ref.closed);
+  }
+
+  /** Escolha do serviço do Loki cujos logs uma aba "Grafana · branch" mostra. */
+  async grafanaService(data: GrafanaServiceDialogData): Promise<void> {
+    const { GrafanaServiceDialog } = await import('../../features/grafana/grafana-service-dialog');
+    const ref = this.dialog.open(GrafanaServiceDialog, { data, panelClass: 'dialog-panel' });
     await firstValueFrom(ref.closed);
   }
 

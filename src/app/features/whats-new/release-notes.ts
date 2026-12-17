@@ -6,6 +6,15 @@ export interface ReleaseNotes {
 
 export const RELEASE_NOTES: readonly ReleaseNotes[] = [
   {
+    version: '0.15.0',
+    changes: [
+      'Nova aba Grafana por branch (para as branches com Jenkins): os logs do Loki do serviço, com busca, filtro de erros e avisos, período, "Ao vivo" e "Abrir no Grafana". Conecte com o seu usuário e senha do Grafana.',
+      'Ao abrir a aba, o CapyGit procura sozinho no Loki o serviço de cada job do Jenkins da branch. Quando não acha, você escolhe numa lista com os mais parecidos primeiro.',
+      'Os serviços do Grafana ficam salvos no projeto e podem ser exportados e importados. O Jenkins também ganhou "Importar".',
+      'Depois de um merge numa branch com Jenkins, a aba do Jenkins dela abre sozinha para acompanhar o build.',
+    ],
+  },
+  {
     version: '0.14.0',
     changes: [
       'Os repositórios não somem mais: a lista de recentes não tem limite, e todas as abas abertas voltam ao reiniciar. Um repositório só sai da lista quando você remove.',

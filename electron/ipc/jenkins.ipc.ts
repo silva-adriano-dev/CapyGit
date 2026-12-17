@@ -1,7 +1,4 @@
-import { BrowserWindow, dialog, shell } from 'electron';
-import { existsSync } from 'node:fs';
-import { writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { shell } from 'electron';
 import type { JenkinsConfigInput, SavedJenkinsJob } from '../../shared/types';
 import { runGit } from '../services/git/git-runner';
 import { parseRemotes } from '../services/git/parsers';
@@ -9,6 +6,15 @@ import type { JenkinsConfigStore } from '../services/jenkins/jenkins-config';
 import { splitJobs } from '../services/jenkins/jenkins-parse';
 import { mergeDetected, type JenkinsService } from '../services/jenkins/jenkins-service';
 import {
+  collectRepositories,
+  findLocal,
+  importedRepositories,
+  localRepositories,
+  openJson,
+  saveJson,
+} from '../services/repo/list-transfer';
+import {
+  parseJenkinsJobs,
   readJenkinsIgnored,
   readJenkinsJobs,
   writeJenkinsIgnored,
@@ -141,49 +147,66 @@ export function registerJenkinsIpc({
   handle('jenkins:log', async (request) => jenkins.log(text(request?.buildUrl, 'endereço')));
 
   handle('jenkins:export', async (_request, event) => {
-    const repositories = [];
-    for (const repo of recent.list()) {
-      if (!existsSync(repo.path)) continue;
-      try {
-        const jobs = await readJenkinsJobs(repo.path);
-        if (!jobs.length) continue;
-        const remotes = await remotesOf(repo.path);
-        repositories.push({
-          nome: repo.name,
-          caminho: repo.path,
-          remotos: [...new Set(remotes.map((remote) => remote.fetchUrl))],
-          jobs: jobs.map((job) => ({
-            job: job.job,
-            branch: job.branch,
-            origem: job.origin === 'manual' ? 'manual' : 'automatico',
-            exibir: job.visible,
-          })),
-        });
-      } catch {
-        // Pasta que deixou de ser repositório: fica de fora.
-      }
-    }
-    const window = BrowserWindow.fromWebContents(event.sender);
-    const options = {
-      title: 'Exportar jobs do Jenkins',
-      defaultPath: join(recent.list()[0]?.path ?? '', '..', 'capygit-jenkins.json'),
-      filters: [{ name: 'JSON', extensions: ['json'] }],
-    };
-    const choice = window
-      ? await dialog.showSaveDialog(window, options)
-      : await dialog.showSaveDialog(options);
-    if (choice.canceled || !choice.filePath) return null;
-    const content = {
-      exportadoEm: new Date().toISOString(),
-      jenkins: config.view().url,
-      repositorios: repositories,
-    };
-    await writeFile(choice.filePath, `${JSON.stringify(content, null, 2)}\n`, 'utf8');
+    const repositories = (await collectRepositories(recent, readJenkinsJobs)).map(
+      ({ items, ...repo }) => ({
+        ...repo,
+        jobs: items.map((job) => ({
+          job: job.job,
+          branch: job.branch,
+          origem: job.origin === 'manual' ? 'manual' : 'automatico',
+          exibir: job.visible,
+        })),
+      }),
+    );
+    const path = await saveJson(
+      event.sender,
+      'Exportar jobs do Jenkins',
+      'capygit-jenkins.json',
+      recent.list()[0]?.path,
+      {
+        exportadoEm: new Date().toISOString(),
+        jenkins: config.view().url,
+        repositorios: repositories,
+      },
+    );
+    if (!path) return null;
     return {
-      path: choice.filePath,
+      path,
       repositories: repositories.length,
       jobs: repositories.reduce((total, repo) => total + repo.jobs.length, 0),
     };
+  });
+
+  handle('jenkins:import', async (_request, event) => {
+    const file = await openJson(event.sender, 'Importar jobs do Jenkins');
+    if (file === null) return null;
+    const entries = importedRepositories(file, 'jobs');
+    const locals = await localRepositories(recent);
+    const notFound: string[] = [];
+    let repositories = 0;
+    let items = 0;
+    for (const entry of entries) {
+      const jobs = parseJenkinsJobs(entry.items);
+      if (!jobs.length) continue;
+      const local = findLocal(entry, locals);
+      if (!local) {
+        notFound.push(entry.nome);
+        continue;
+      }
+      const saved = await readJenkinsJobs(local.path);
+      const names = new Set(jobs.map((job) => job.job));
+      await writeJenkinsJobs(local.path, [...saved.filter((job) => !names.has(job.job)), ...jobs]);
+      // Um job importado deixa de estar entre os excluídos.
+      const ignored = await readJenkinsIgnored(local.path);
+      if (ignored.some((name) => names.has(name)))
+        await writeJenkinsIgnored(
+          local.path,
+          ignored.filter((name) => !names.has(name)),
+        );
+      repositories++;
+      items += jobs.length;
+    }
+    return { repositories, items, notFound };
   });
 
   handle('jenkins:open', async (request) => {

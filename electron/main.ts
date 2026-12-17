@@ -19,6 +19,9 @@ import { RepoQueue } from './services/git/repo-queue';
 import { JenkinsConfigStore } from './services/jenkins/jenkins-config';
 import { JenkinsService } from './services/jenkins/jenkins-service';
 import { RecentRepos } from './services/repo/recent-repos';
+import { GrafanaConfigStore } from './services/grafana/grafana-config';
+import { GrafanaService } from './services/grafana/grafana-service';
+import { registerGrafanaIpc } from './ipc/grafana.ipc';
 import { RepoRegistry } from './services/repo/repo-registry';
 import { UpdateService } from './services/update/update-service';
 import { APP_ORIGIN, registerAppScheme, serveAngularBuild } from './utils/app-protocol';
@@ -129,6 +132,16 @@ void app.whenReady().then(() => {
     recent,
     config: jenkinsConfig,
     jenkins: new JenkinsService(jenkinsConfig, (url, init) => net.fetch(url, init)),
+  });
+  const grafanaConfig = new GrafanaConfigStore(
+    join(app.getPath('userData'), 'grafana.json'),
+    safeStorage,
+  );
+  registerGrafanaIpc({
+    registry,
+    recent,
+    config: grafanaConfig,
+    grafana: new GrafanaService(grafanaConfig, (url, init) => net.fetch(url, init)),
   });
   const terminals = new TerminalService(
     spawnPty,

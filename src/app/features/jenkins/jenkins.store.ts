@@ -196,6 +196,13 @@ export class JenkinsStore {
     return this.api.invoke('jenkins:export');
   }
 
+  /** Lê um arquivo exportado e aplica os jobs nos repositórios deste computador. */
+  async importAll() {
+    const result = await this.api.invoke('jenkins:import');
+    if (result?.items) await this.refreshNow();
+    return result;
+  }
+
   /** Atualiza já, esperando a consulta em andamento terminar se houver uma. */
   private async refreshNow(): Promise<void> {
     while (this.inFlight) await new Promise((resolve) => setTimeout(resolve, 100));
