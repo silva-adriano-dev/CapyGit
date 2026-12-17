@@ -77,6 +77,35 @@
   }
 }
 
+.grafana__range {
+  display: inline-flex;
+  gap: 5px;
+  align-items: center;
+  color: var(--capy-text-faint);
+  font-size: 11px;
+
+  input {
+    height: 22px;
+    padding: 0 4px;
+    color: var(--capy-text);
+    font: inherit;
+    font-size: 11px;
+    background: var(--capy-bg);
+    border: 1px solid var(--capy-border);
+    border-radius: var(--capy-radius);
+    color-scheme: inherit;
+
+    &:focus {
+      border-color: var(--capy-accent);
+      outline: none;
+    }
+  }
+}
+
+.grafana__range--invalid input {
+  border-color: var(--capy-danger);
+}
+
 .grafana__action {
   display: inline-flex;
   gap: 5px;

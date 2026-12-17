@@ -22,30 +22,6 @@ export async function remoteUrls(root: string): Promise<string[]> {
   return [...new Set(remotes.map((remote) => remote.fetchUrl))];
 }
 
-/** Para cada repositório recente com itens, o nome, o caminho, os remotos e os itens. */
-export async function collectRepositories<T>(
-  recent: RecentRepos,
-  read: (root: string) => Promise<T[]>,
-): Promise<(ExportedRepository & { items: T[] })[]> {
-  const repositories = [];
-  for (const repo of recent.list()) {
-    if (!existsSync(repo.path)) continue;
-    try {
-      const items = await read(repo.path);
-      if (!items.length) continue;
-      repositories.push({
-        nome: repo.name,
-        caminho: repo.path,
-        remotos: await remoteUrls(repo.path),
-        items,
-      });
-    } catch {
-      // Pasta que deixou de ser repositório: fica de fora.
-    }
-  }
-  return repositories;
-}
-
 function windowOf(sender: WebContents): BrowserWindow | null {
   return BrowserWindow.fromWebContents(sender);
 }

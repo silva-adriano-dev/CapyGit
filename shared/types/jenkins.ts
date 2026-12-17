@@ -98,12 +98,6 @@ export interface JenkinsJob {
   readonly lastBuild: JenkinsBuild | null;
 }
 
-export interface JenkinsExportResult {
-  readonly path: string;
-  readonly repositories: number;
-  readonly jobs: number;
-}
-
 export type JenkinsStatus =
   | { readonly kind: 'unconfigured' }
   | { readonly kind: 'unreachable'; readonly message: string }

@@ -6,6 +6,17 @@ export interface ReleaseNotes {
 
 export const RELEASE_NOTES: readonly ReleaseNotes[] = [
   {
+    version: '0.16.0',
+    changes: [
+      'Grafana: escolha um intervalo de datas ("de" e "até") além dos últimos minutos ou horas, e o tempo do Ao vivo (5, 10, 15 ou 30 s).',
+      'Grafana com vários Loki: a busca automática usa o Loki do ambiente (o de homologação para hmg e tst, o de produção para prd).',
+      'As abas do Grafana mostram a branch e o ambiente, como "Grafana · develop (hmg)".',
+      'Serviços escolhidos por você nunca são trocados pela busca automática.',
+      'Exportar e Importar levam a lista inteira de repositórios com tudo o que cada um tem salvo (Jenkins, Grafana, branches protegidas), sem senhas. A importação inclui na lista os repositórios que existem no computador e aceita os arquivos antigos.',
+      'Corrigida a lista de serviços na escolha do Grafana, que ficava ilegível com muitos serviços.',
+    ],
+  },
+  {
     version: '0.15.0',
     changes: [
       'Nova aba Grafana por branch (para as branches com Jenkins): os logs do Loki do serviço, com busca, filtro de erros e avisos, período, "Ao vivo" e "Abrir no Grafana". Conecte com o seu usuário e senha do Grafana.',

@@ -3,30 +3,20 @@ import type { GrafanaConfigInput, GrafanaQuery, GrafanaService } from '../../sha
 import type { GrafanaConfigStore } from '../services/grafana/grafana-config';
 import type { GrafanaService as GrafanaClient } from '../services/grafana/grafana-service';
 import {
-  collectRepositories,
-  findLocal,
-  importedRepositories,
-  localRepositories,
-  openJson,
-  saveJson,
-} from '../services/repo/list-transfer';
-import {
-  parseGrafanaServices,
   readGrafanaIgnored,
   readGrafanaServices,
   readJenkinsJobs,
+  addFoundGrafanaServices,
   upsertGrafanaService,
   writeGrafanaIgnored,
   writeGrafanaServices,
 } from '../services/repo/project-settings';
-import type { RecentRepos } from '../services/repo/recent-repos';
 import type { RepoRegistry } from '../services/repo/repo-registry';
 import { refName, text, ValidationError } from '../utils/validate';
 import { handle } from './handle';
 
 interface GrafanaIpcDependencies {
   readonly registry: RepoRegistry;
-  readonly recent: RecentRepos;
   readonly config: GrafanaConfigStore;
   readonly grafana: GrafanaClient;
 }
@@ -76,15 +66,12 @@ function serviceInput(value: unknown): GrafanaService {
     datasource: text(service?.datasource, 'fonte'),
     query: text(service?.query, 'consulta').trim(),
     jenkinsJob: typeof jenkinsJob === 'string' && jenkinsJob ? text(jenkinsJob, 'job') : null,
+    // Gravado pela interface é sempre escolha da pessoa.
+    origin: 'manual',
   };
 }
 
-export function registerGrafanaIpc({
-  registry,
-  recent,
-  config,
-  grafana,
-}: GrafanaIpcDependencies): void {
+export function registerGrafanaIpc({ registry, config, grafana }: GrafanaIpcDependencies): void {
   handle('grafana:config', async () => config.view());
   handle('grafana:saveConfig', async (request) => config.save(configInput(request)));
   handle('grafana:test', async (request) => grafana.test(configInput(request)));
@@ -107,11 +94,17 @@ export function registerGrafanaIpc({
       );
       if (found.length) {
         // Relê antes de gravar: uma escolha feita durante a busca não pode se perder.
-        let fresh = await readGrafanaServices(root);
-        for (const service of found) fresh = upsertGrafanaService(fresh, service);
-        await writeGrafanaServices(root, fresh);
+        // Nunca troca uma escolha da pessoa; um automático só pelo novo do mesmo job.
+        const fresh = await readGrafanaServices(root);
+        const merged = addFoundGrafanaServices(fresh, found);
+        if (JSON.stringify(merged) !== JSON.stringify(fresh))
+          await writeGrafanaServices(root, merged);
       }
-      return { kind: 'ok', services: [...services, ...found], pending };
+      return {
+        kind: 'ok',
+        services: addFoundGrafanaServices(services, found),
+        pending,
+      };
     } catch (error) {
       return {
         kind: 'unreachable',
@@ -173,75 +166,5 @@ export function registerGrafanaIpc({
     const url = grafana.explore(queryInput(request));
     if (!url.startsWith(config.view().url)) throw new Error('Endereço fora do Grafana configurado');
     await shell.openExternal(url);
-  });
-
-  handle('grafana:export', async (_request, event) => {
-    const repositories = [];
-    for (const repo of await collectRepositories(recent, readGrafanaServices)) {
-      const { items, ...rest } = repo;
-      const ignored = await readGrafanaIgnored(repo.caminho);
-      repositories.push({
-        ...rest,
-        servicos: items.map((service) => ({
-          branch: service.branch,
-          nome: service.name,
-          fonte: service.datasource,
-          consulta: service.query,
-          ...(service.jenkinsJob ? { jobJenkins: service.jenkinsJob } : {}),
-        })),
-        ...(ignored.length ? { ignorados: ignored } : {}),
-      });
-    }
-    const path = await saveJson(
-      event.sender,
-      'Exportar serviços do Grafana',
-      'capygit-grafana.json',
-      recent.list()[0]?.path,
-      {
-        exportadoEm: new Date().toISOString(),
-        grafana: config.view().url,
-        repositorios: repositories,
-      },
-    );
-    if (!path) return null;
-    return {
-      path,
-      repositories: repositories.length,
-      jobs: repositories.reduce((total, repo) => total + repo.servicos.length, 0),
-    };
-  });
-
-  handle('grafana:import', async (_request, event) => {
-    const file = await openJson(event.sender, 'Importar serviços do Grafana');
-    if (file === null) return null;
-    const entries = importedRepositories(file, 'servicos');
-    const locals = await localRepositories(recent);
-    const notFound: string[] = [];
-    let repositories = 0;
-    let items = 0;
-    for (const entry of entries) {
-      const services = parseGrafanaServices(entry.items);
-      if (!services.length) continue;
-      const local = findLocal(entry, locals);
-      if (!local) {
-        notFound.push(entry.nome);
-        continue;
-      }
-      let saved = await readGrafanaServices(local.path);
-      for (const service of services) saved = upsertGrafanaService(saved, service);
-      await writeGrafanaServices(local.path, saved);
-      const ignored = entry.raw['ignorados'];
-      if (Array.isArray(ignored)) {
-        const names = ignored.filter((job): job is string => typeof job === 'string' && !!job);
-        const imported = new Set(services.map((service) => service.jenkinsJob));
-        await writeGrafanaIgnored(local.path, [
-          ...(await readGrafanaIgnored(local.path)).filter((job) => !imported.has(job)),
-          ...names.filter((job) => !imported.has(job)),
-        ]);
-      }
-      repositories++;
-      items += services.length;
-    }
-    return { repositories, items, notFound };
   });
 }

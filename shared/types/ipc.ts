@@ -5,7 +5,6 @@ import type {
   JenkinsAddResult,
   JenkinsConfigInput,
   JenkinsConfigView,
-  JenkinsExportResult,
   JenkinsJob,
   JenkinsLog,
   JenkinsRun,
@@ -22,7 +21,8 @@ import type {
   GrafanaQuery,
   GrafanaService,
   GrafanaTestResult,
-  ListImportResult,
+  ProjectsExportResult,
+  ProjectsImportResult,
 } from './grafana';
 import type {
   BranchSyncStatus,
@@ -188,12 +188,15 @@ export interface IpcContract {
   'jenkins:runs': { request: { jobUrl: string }; response: JenkinsRun[] };
   /** Final do console de um build. */
   'jenkins:log': { request: { buildUrl: string }; response: JenkinsLog };
-  /** Grava num arquivo os jobs de todos os repositórios recentes; `null` se cancelar. */
-  'jenkins:export': { request: void; response: JenkinsExportResult | null };
   /** Abre um build no navegador; só aceita endereços do Jenkins configurado. */
   'jenkins:open': { request: { url: string }; response: void };
-  /** Lê um arquivo exportado e aplica os jobs nos repositórios recentes; `null` se cancelar. */
-  'jenkins:import': { request: void; response: ListImportResult | null };
+  /**
+   * Grava num arquivo a lista de repositórios e tudo o que cada um tem salvo (Jenkins, Grafana,
+   * push); `null` se cancelar. Nunca leva senhas nem tokens.
+   */
+  'projects:export': { request: void; response: ProjectsExportResult | null };
+  /** Lê um arquivo exportado (o atual ou os antigos, só do Jenkins ou do Grafana). */
+  'projects:import': { request: void; response: ProjectsImportResult | null };
 
   'grafana:config': { request: void; response: GrafanaConfigView };
   'grafana:saveConfig': { request: GrafanaConfigInput; response: GrafanaConfigView };
@@ -219,9 +222,6 @@ export interface IpcContract {
   'grafana:query': { request: GrafanaQuery; response: GrafanaLogResult };
   /** Abre a mesma consulta no Explore do Grafana, no navegador. */
   'grafana:open': { request: GrafanaQuery; response: void };
-  /** Grava num arquivo os serviços de todos os repositórios recentes; `null` se cancelar. */
-  'grafana:export': { request: void; response: JenkinsExportResult | null };
-  'grafana:import': { request: void; response: ListImportResult | null };
   /** Shells encontrados no sistema; o primeiro é o padrão. */
   'terminal:shells': { request: void; response: TerminalShell[] };
   'terminal:create': {
@@ -335,11 +335,11 @@ const channels: Record<IpcChannel, true> = {
   'jenkins:open': true,
   'jenkins:addJob': true,
   'jenkins:removeJob': true,
-  'jenkins:export': true,
   'jenkins:setVisible': true,
   'jenkins:runs': true,
   'jenkins:log': true,
-  'jenkins:import': true,
+  'projects:export': true,
+  'projects:import': true,
   'grafana:config': true,
   'grafana:saveConfig': true,
   'grafana:test': true,
@@ -352,8 +352,6 @@ const channels: Record<IpcChannel, true> = {
   'grafana:ignoreJob': true,
   'grafana:query': true,
   'grafana:open': true,
-  'grafana:export': true,
-  'grafana:import': true,
   'terminal:shells': true,
   'terminal:create': true,
   'terminal:write': true,

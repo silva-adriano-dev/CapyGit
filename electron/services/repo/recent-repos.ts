@@ -23,6 +23,13 @@ export class RecentRepos {
     return this.save([entry, ...this.list().filter((repo) => repo.path !== path)]);
   }
 
+  /** Inclui no fim da lista (importação), sem mudar a ordem dos que já estão. */
+  add(path: string): RecentRepo[] {
+    const list = this.list();
+    if (list.some((repo) => repo.path === path)) return list;
+    return this.save([...list, { path, name: basename(path), openedAt: Date.now() }]);
+  }
+
   forget(path: string): RecentRepo[] {
     return this.save(this.list().filter((repo) => repo.path !== path));
   }

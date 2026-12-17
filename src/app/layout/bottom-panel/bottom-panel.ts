@@ -1,4 +1,5 @@
 import { Component, computed, DestroyRef, effect, inject, signal, untracked } from '@angular/core';
+import { environmentOfBranch, environmentOfName } from '../../../../shared/env/environments';
 import { CommandLogStore } from '../../core/command-log/command-log.store';
 import { RepositoryStore } from '../../core/state/repository.store';
 import { ConflictsView } from '../../features/conflicts/conflicts-view';
@@ -19,6 +20,15 @@ interface BottomTab {
   readonly group?: JenkinsGroup | null;
   /** Abas do Grafana: a branch cujos logs a aba mostra. */
   readonly branch?: string;
+}
+
+/** "Grafana · develop (hmg)": a branch e o ambiente dos jobs do Jenkins dela. */
+function grafanaLabel(group: JenkinsGroup): string {
+  const branch = group.branch ?? '';
+  const env =
+    group.jobs.map((job) => environmentOfName(job.name)).find((found) => found !== null) ??
+    environmentOfBranch(branch);
+  return env ? `Grafana · ${branch} (${env})` : `Grafana · ${branch}`;
 }
 
 const TABS: readonly BottomTab[] = [
@@ -123,7 +133,7 @@ export class BottomPanel {
       .filter((group) => group.branch !== null)
       .map((group) => ({
         id: `grafana:${group.branch}`,
-        label: `Grafana · ${group.branch}`,
+        label: grafanaLabel(group),
         icon: 'logs',
         branch: group.branch as string,
       }));

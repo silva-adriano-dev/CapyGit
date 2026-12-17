@@ -6,6 +6,8 @@ import type { SecretBox } from '../jenkins/jenkins-config';
 import type { FetchFn } from '../jenkins/jenkins-service';
 import { runGit } from '../git/git-runner';
 import {
+  addFoundGrafanaServices,
+  mergeImportedSettings,
   readGrafanaServices,
   upsertGrafanaService,
   writeGrafanaServices,
@@ -20,6 +22,7 @@ import {
   parseFrames,
   rankCandidates,
   selector,
+  sourceForEnvironment,
 } from './grafana-match';
 import { GrafanaService } from './grafana-service';
 
@@ -76,6 +79,23 @@ describe('busca automática do serviço', () => {
     const ranked = rankCandidates(VALUES, job);
     expect(ranked.length).toBeGreaterThan(0);
     expect(ranked.every((value) => value.includes('hmg'))).toBe(true);
+  });
+});
+
+describe('fonte Loki por ambiente', () => {
+  const sources = [
+    { uid: 'padrao', name: 'Loki', isDefault: true },
+    { uid: 'h', name: 'loki-HMG', isDefault: false },
+    { uid: 'p', name: 'Loki PROD', isDefault: false },
+  ];
+
+  it('hmg e tst usam o Loki de homologação; prd, o de produção', () => {
+    expect(sourceForEnvironment(sources, 'hmg')?.uid).toBe('h');
+    expect(sourceForEnvironment(sources, 'tst')?.uid).toBe('h');
+    expect(sourceForEnvironment(sources, 'prd')?.uid).toBe('p');
+    expect(sourceForEnvironment(sources, null)?.uid).toBe('padrao');
+    // Sem fonte com o ambiente no nome, vale a padrão.
+    expect(sourceForEnvironment([sources[0]], 'tst')?.uid).toBe('padrao');
   });
 });
 
@@ -255,6 +275,7 @@ describe('GrafanaService', () => {
         datasource: 'loki1',
         query: '{job="loja-hmg/loja-api-hmg"}',
         jenkinsJob: 'P-EKS-Loja-HMG-Api',
+        origin: 'automatic',
       },
     ]);
     expect(result.pending).toHaveLength(1);
@@ -262,6 +283,7 @@ describe('GrafanaService', () => {
       jenkinsJob: 'P-EKS-Loja-HMG-Front',
       label: 'job',
       environment: 'hmg',
+      datasource: 'loki1',
     });
     // Os valores ficam guardados: a segunda busca não vai ao Loki de novo.
     const before = calls.length;
@@ -269,6 +291,40 @@ describe('GrafanaService', () => {
     expect(calls.slice(before).some((url) => url.includes('/values'))).toBe(false);
     // Nada vai para outro endereço além do Grafana configurado.
     expect(calls.every((url) => url.startsWith(BASE))).toBe(true);
+  });
+
+  it('com vários Loki, usa o do ambiente e nunca refaz a escolha da pessoa', async () => {
+    config.save({ url: BASE, user: 'ana', password: 'segredo' });
+    const base = fakeGrafana([]);
+    const fetchFn: FetchFn = async (url, init) => {
+      const path = url.slice(BASE.length);
+      const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200 });
+      if (path === 'api/frontend/settings')
+        return json({
+          datasources: {
+            Loki: { type: 'loki', uid: 'loki1', isDefault: true, name: 'Loki' },
+            'loki-HMG': { type: 'loki', uid: 'lokihmg', name: 'loki-HMG' },
+          },
+        });
+      return base(url.replace('/uid/lokihmg/', '/uid/loki1/'), init);
+    };
+    const grafana = new GrafanaService(config, fetchFn);
+    const antigo = {
+      branch: 'develop',
+      name: 'loja-api-hmg',
+      datasource: 'loki1',
+      query: '{job="loja-hmg/loja-api-hmg"}',
+      jenkinsJob: 'P-EKS-Loja-HMG-Api',
+      origin: 'automatic' as const,
+    };
+    const result = await grafana.suggest('develop', ['P-EKS-Loja-HMG-Api'], [antigo], []);
+    expect(result.found).toEqual([{ ...antigo, datasource: 'lokihmg' }]);
+    const escolhido = { ...antigo, origin: 'manual' as const };
+    expect(await grafana.suggest('develop', ['P-EKS-Loja-HMG-Api'], [escolhido], [])).toEqual({
+      found: [],
+      pending: [],
+    });
+    expect(addFoundGrafanaServices([antigo], result.found)).toEqual(result.found);
   });
 
   it('consulta os logs com os filtros na expressão', async () => {
@@ -310,8 +366,15 @@ describe('serviços em .git/capygit.json', () => {
       datasource: 'loki1',
       query: '{job="loja-hmg/loja-api-hmg"}',
       jenkinsJob: 'P-Loja-HMG-Api',
+      origin: 'automatic' as const,
     };
-    const avulso = { ...api, name: 'outro', query: '{app="x"}', jenkinsJob: null };
+    const avulso = {
+      ...api,
+      name: 'outro',
+      query: '{app="x"}',
+      jenkinsJob: null,
+      origin: 'manual' as const,
+    };
     await writeGrafanaServices(root, [api, avulso]);
     expect(await readGrafanaServices(root)).toEqual([api, avulso]);
     const file = JSON.parse(readFileSync(join(root, '.git', 'capygit.json'), 'utf8'));
@@ -321,6 +384,7 @@ describe('serviços em .git/capygit.json', () => {
       fonte: 'loki1',
       consulta: '{job="loja-hmg/loja-api-hmg"}',
       jobJenkins: 'P-Loja-HMG-Api',
+      origem: 'automatico',
     });
     expect(file.grafana.servicos[1].jobJenkins).toBeUndefined();
 
@@ -329,6 +393,97 @@ describe('serviços em .git/capygit.json', () => {
     // Outra branch com o mesmo nome é outro serviço.
     const master = { ...api, branch: 'master' };
     expect(upsertGrafanaService([api], master)).toEqual([api, master]);
+  });
+});
+
+describe('escolhas da pessoa', () => {
+  const manual = {
+    branch: 'develop',
+    name: 'loja-api-hmg',
+    datasource: 'loki1',
+    query: '{app="escolhido-a-mao"}',
+    jenkinsJob: null,
+    origin: 'manual' as const,
+  };
+
+  it('a busca automática nunca troca um serviço que já existe', () => {
+    const found = {
+      ...manual,
+      query: '{job="loja-hmg/loja-api-hmg"}',
+      jenkinsJob: 'P-Loja-HMG-Api',
+      origin: 'automatic' as const,
+    };
+    expect(addFoundGrafanaServices([manual], [found])).toEqual([manual]);
+    const outro = { ...found, name: 'loja-front-hmg', jenkinsJob: 'P-Loja-HMG-Front' };
+    expect(addFoundGrafanaServices([manual], [outro])).toEqual([manual, outro]);
+  });
+
+  it('arquivo antigo, sem a marca de origem, conta como escolha da pessoa', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'capygit-origem-'));
+    await runGit(root, ['init', '-q']);
+    const { writeFileSync } = await import('node:fs');
+    writeFileSync(
+      join(root, '.git', 'capygit.json'),
+      JSON.stringify({
+        grafana: { servicos: [{ branch: 'develop', nome: 'x', fonte: 'l', consulta: '{a="b"}' }] },
+      }),
+    );
+    expect((await readGrafanaServices(root))[0].origin).toBe('manual');
+    rmSync(root, { recursive: true, force: true });
+  });
+
+  it('importar junta com o atual: o arquivo vale para o mesmo item, o resto fica', () => {
+    const current = {
+      push: { confirmarBranches: ['master'], naoPerguntar: ['develop'] },
+      jenkins: {
+        jobs: [
+          { job: 'a', branch: 'develop', origem: 'manual' },
+          { job: 'b', branch: 'master', origem: 'automatico', exibir: false },
+        ],
+        ignorados: ['c', 'd'],
+      },
+      grafana: { servicos: [{ branch: 'develop', nome: 'api', fonte: 'l', consulta: '{a="1"}' }] },
+      outraCoisa: 1,
+    };
+    const incoming = {
+      push: { confirmarBranches: ['develop-teste'], naoPerguntar: [] },
+      jenkins: {
+        jobs: [
+          { job: 'a', branch: 'hotfix', origem: 'manual' },
+          { job: 'c', branch: 'x', origem: 'manual' },
+        ],
+      },
+      grafana: {
+        servicos: [
+          { branch: 'develop', nome: 'front', fonte: 'l', consulta: '{a="2"}', origem: 'manual' },
+        ],
+        ignorados: ['z'],
+      },
+      outraCoisa: 2,
+      novidade: true,
+    };
+    const merged = mergeImportedSettings(current, incoming) as {
+      push: unknown;
+      jenkins: { jobs: unknown; ignorados: unknown };
+      grafana: { servicos: { nome: string }[]; ignorados: unknown };
+      outraCoisa: unknown;
+      novidade: unknown;
+    };
+    expect(merged.push).toEqual({
+      confirmarBranches: ['master', 'develop-teste'],
+      naoPerguntar: ['develop'],
+    });
+    expect(merged.jenkins.jobs).toEqual([
+      { job: 'b', branch: 'master', origem: 'automatico', exibir: false },
+      { job: 'a', branch: 'hotfix', origem: 'manual' },
+      { job: 'c', branch: 'x', origem: 'manual' },
+    ]);
+    // "c" foi importado: deixa de estar entre os excluídos.
+    expect(merged.jenkins.ignorados).toEqual(['d']);
+    expect(merged.grafana.servicos.map((service) => service.nome)).toEqual(['api', 'front']);
+    expect(merged.grafana.ignorados).toEqual(['z']);
+    expect(merged.outraCoisa).toBe(1);
+    expect(merged.novidade).toBe(true);
   });
 });
 

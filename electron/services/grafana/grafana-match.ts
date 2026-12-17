@@ -1,12 +1,5 @@
+import { environmentOf, environmentOfBranch, words } from '../../../shared/env/environments';
 import type { GrafanaLevel, GrafanaLogLine } from '../../../shared/types';
-
-/** Ambientes conhecidos e as formas como costumam aparecer em nomes de jobs e serviços. */
-const ENVIRONMENTS: Readonly<Record<string, readonly string[]>> = {
-  prd: ['prd', 'prod', 'production', 'producao'],
-  hmg: ['hmg', 'homolog', 'homologacao', 'stg', 'stage', 'staging'],
-  tst: ['tst', 'test', 'teste', 'qa'],
-  dev: ['dev'],
-};
 
 /** Palavras de nome de job do Jenkins que não dizem nada sobre o serviço. */
 const NOISE = new Set(['p', 'eks', 'k8s', 'deploy', 'build', 'pipeline', 'ci', 'cd', 'job']);
@@ -14,35 +7,34 @@ const NOISE = new Set(['p', 'eks', 'k8s', 'deploy', 'build', 'pipeline', 'ci', '
 /** Rótulos do Loki que costumam separar os serviços, do mais provável para o menos. */
 export const SERVICE_LABELS = ['job', 'service_name', 'app', 'container', 'service'] as const;
 
-function environmentOf(word: string): string | null {
-  for (const [env, aliases] of Object.entries(ENVIRONMENTS)) {
-    if (aliases.includes(word)) return env;
-  }
-  return null;
-}
+/** Ambientes sem Loki próprio costumam mandar os logs para o de homologação. */
+const SOURCE_FALLBACK: Readonly<Record<string, readonly string[]>> = {
+  prd: ['prd'],
+  hmg: ['hmg'],
+  tst: ['tst', 'hmg'],
+  dev: ['dev', 'hmg'],
+};
 
-/** `MaxEntregas-Api_v2` → `['max', 'entregas', 'api', 'v2']`. */
-export function words(value: string): string[] {
-  return value
-    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
-    .replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2')
-    .toLowerCase()
-    .split(/[^a-z0-9]+/)
-    .filter(Boolean);
+/**
+ * Fonte Loki do ambiente, pelo nome (ex.: `loki-HMG` para hmg e tst, `Loki PROD` para prd).
+ * Sem nenhuma com o ambiente no nome, vale a padrão do Grafana.
+ */
+export function sourceForEnvironment<T extends { name: string; isDefault: boolean }>(
+  sources: readonly T[],
+  environment: string | null,
+): T | null {
+  for (const env of environment ? (SOURCE_FALLBACK[environment] ?? [environment]) : []) {
+    const found = sources.find((source) =>
+      words(source.name).some((word) => environmentOf(word) === env),
+    );
+    if (found) return found;
+  }
+  return sources.find((source) => source.isDefault) ?? sources[0] ?? null;
 }
 
 /** Palavras sem separação (`maxEntregas` → `maxentregas`), para comparar com `max-entregas`. */
 function compact(value: string): string {
   return value.toLowerCase().replace(/[^a-z0-9]/g, '');
-}
-
-/** Ambiente que a branch costuma publicar, quando o nome do job não diz. */
-export function environmentOfBranch(branch: string): string | null {
-  const name = branch.toLowerCase();
-  if (name === 'master' || name === 'main' || name.startsWith('release')) return 'prd';
-  if (/test|tst|qa/.test(name)) return 'tst';
-  if (name === 'develop' || name.startsWith('homolog') || name === 'staging') return 'hmg';
-  return null;
 }
 
 export interface JobInfo {

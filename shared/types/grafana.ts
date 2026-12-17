@@ -35,6 +35,8 @@ export interface GrafanaService {
   readonly query: string;
   /** Job do Jenkins de onde o serviço foi achado; `null` se foi adicionado à mão. */
   readonly jenkinsJob: string | null;
+  /** `automatic`: achado pela busca; `manual`: escolhido pela pessoa (a busca nunca o troca). */
+  readonly origin: 'automatic' | 'manual';
 }
 
 /** Job do Jenkins da branch cujo serviço não foi achado sozinho: a pessoa escolhe. */
@@ -46,6 +48,8 @@ export interface GrafanaPending {
   readonly candidates: readonly string[];
   /** Ambiente deduzido do job (ex.: `hmg`), para filtrar a lista. */
   readonly environment: string | null;
+  /** Fonte Loki onde a busca olhou (a do ambiente), para abrir a escolha já nela. */
+  readonly datasource: string | null;
 }
 
 export type GrafanaBranchState =
@@ -92,9 +96,20 @@ export interface GrafanaLogResult {
   readonly more: boolean;
 }
 
-/** Resultado de importar: o que entrou e os repositórios do arquivo que não foram achados. */
-export interface ListImportResult {
+/** Resultado de exportar a lista de repositórios com tudo o que cada um tem salvo. */
+export interface ProjectsExportResult {
+  readonly path: string;
   readonly repositories: number;
-  readonly items: number;
+  readonly jenkinsJobs: number;
+  readonly grafanaServices: number;
+}
+
+/** Resultado de importar: repositórios atualizados, os que entraram na lista e os não achados. */
+export interface ProjectsImportResult {
+  readonly repositories: number;
+  /** Repositórios que existiam neste computador mas não estavam na lista e foram incluídos. */
+  readonly added: number;
+  readonly jenkinsJobs: number;
+  readonly grafanaServices: number;
   readonly notFound: readonly string[];
 }

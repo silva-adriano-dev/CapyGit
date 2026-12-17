@@ -13,6 +13,7 @@ import { errorMessage } from '../../core/api/capygit-api';
 import { relativeDate } from '../../shared/format/format';
 import { DialogService } from '../../shared/dialog/dialog.service';
 import { Icon } from '../../shared/icon/icon';
+import { ProjectsTransfer } from '../../core/state/projects-transfer';
 import { BuildState, buildState, formatDuration, STATE_LABEL } from './jenkins-format';
 import { JenkinsStages } from './jenkins-stages';
 import { removeJenkinsJob } from './jenkins-remove';
@@ -83,16 +84,16 @@ function loadNameWidth(): number {
       <button
         type="button"
         class="jenkins__action"
-        title="Salvar num arquivo os jobs de todos os repositórios"
-        (click)="exportAll()"
+        title="Salvar num arquivo a lista de repositórios com os jobs do Jenkins e os serviços do Grafana de cada um (sem senhas)"
+        (click)="transfer.exportAll()"
       >
         <app-icon name="download" [size]="12" /> Exportar
       </button>
       <button
         type="button"
         class="jenkins__action"
-        title="Ler um arquivo exportado e aplicar os jobs nos repositórios deste computador"
-        (click)="importAll()"
+        title="Ler um arquivo exportado e aplicar nos repositórios deste computador (Jenkins, Grafana e a lista de repositórios)"
+        (click)="transfer.importAll()"
       >
         <app-icon name="folder-open" [size]="12" /> Importar
       </button>
@@ -290,6 +291,7 @@ export class JenkinsView {
   protected readonly jenkins = inject(JenkinsStore);
   private readonly dialogs = inject(DialogService);
   private readonly notifications = inject(NotificationsStore);
+  protected readonly transfer = inject(ProjectsTransfer);
 
   protected readonly refreshSeconds = JENKINS_REFRESH_MS / 1000;
   /** Relógio da tela: o tempo dos builds em andamento anda a cada segundo. */
@@ -408,38 +410,6 @@ export class JenkinsView {
 
   protected remove(job: JenkinsJob): Promise<void> {
     return removeJenkinsJob(job, this.dialogs, this.jenkins, this.notifications);
-  }
-
-  protected async exportAll(): Promise<void> {
-    try {
-      const result = await this.jenkins.exportAll();
-      if (!result) return;
-      this.notifications.show(
-        'success',
-        `${result.jobs} ${result.jobs === 1 ? 'job' : 'jobs'} de ${result.repositories} ` +
-          `${result.repositories === 1 ? 'repositório exportado' : 'repositórios exportados'} ` +
-          `para ${result.path}`,
-      );
-    } catch (error) {
-      this.notifications.show('error', errorMessage(error));
-    }
-  }
-
-  protected async importAll(): Promise<void> {
-    try {
-      const result = await this.jenkins.importAll();
-      if (!result) return;
-      const missing = result.notFound.length
-        ? ` Não encontrados neste computador: ${result.notFound.join(', ')}.`
-        : '';
-      this.notifications.show(
-        result.repositories ? 'success' : 'info',
-        `${result.items} ${result.items === 1 ? 'job importado' : 'jobs importados'} em ` +
-          `${result.repositories} ${result.repositories === 1 ? 'repositório' : 'repositórios'}.${missing}`,
-      );
-    } catch (error) {
-      this.notifications.show('error', errorMessage(error));
-    }
   }
 
   protected async open(url: string): Promise<void> {

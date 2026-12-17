@@ -143,14 +143,4 @@ export class GrafanaStore {
   open(request: GrafanaQuery) {
     return this.api.invoke('grafana:open', request);
   }
-
-  exportAll() {
-    return this.api.invoke('grafana:export');
-  }
-
-  async importAll() {
-    const result = await this.api.invoke('grafana:import');
-    if (result) await this.reloadAll();
-    return result;
-  }
 }

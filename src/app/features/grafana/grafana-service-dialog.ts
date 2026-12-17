@@ -48,9 +48,10 @@ function selectorOf(label: string, value: string): string {
       padding: 0 6px;
     }
 
+    /* Coluna com rolagem: as linhas não encolhem quando a lista tem centenas de serviços. */
     .values {
-      display: grid;
-      align-content: start;
+      display: flex;
+      flex-direction: column;
       max-height: 240px;
       overflow-y: auto;
       background: var(--capy-bg);
@@ -65,6 +66,12 @@ function selectorOf(label: string, value: string): string {
       font-weight: 600;
       letter-spacing: 0.05em;
       text-transform: uppercase;
+    }
+
+    .values__group,
+    .values__item,
+    .values__empty {
+      flex: none;
     }
 
     .values__item {
@@ -325,6 +332,7 @@ export class GrafanaServiceDialog {
       this.datasources.set(sources);
       const initial =
         this.data.current?.datasource ??
+        this.data.pending?.datasource ??
         sources.find((source) => source.isDefault)?.uid ??
         sources[0]?.uid ??
         '';
@@ -407,6 +415,7 @@ export class GrafanaServiceDialog {
         datasource: this.datasource(),
         query,
         jenkinsJob: this.data.current?.jenkinsJob ?? this.data.jenkinsJob,
+        origin: 'manual',
       });
       this.ref.close();
     } catch (error) {

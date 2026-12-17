@@ -19,6 +19,7 @@ import {
   selector,
   SERVICE_LABELS,
   serviceName,
+  sourceForEnvironment,
 } from './grafana-match';
 
 const TIMEOUT_MS = 15_000;
@@ -79,7 +80,7 @@ export class GrafanaService {
   }
 
   async datasources(): Promise<GrafanaDatasource[]> {
-    return this.lokiSources(this.require());
+    return this.cached('datasources', () => this.lokiSources(this.require()));
   }
 
   async labels(datasource: string): Promise<string[]> {
@@ -117,36 +118,42 @@ export class GrafanaService {
     services: readonly SavedService[],
     ignored: readonly string[],
   ): Promise<Suggestion> {
-    const missing = jenkinsJobs.filter(
-      (job) => !ignored.includes(job) && !services.some((service) => service.jenkinsJob === job),
-    );
-    if (!missing.length) return { found: [], pending: [] };
-    const sources = await this.datasources();
-    const source = sources.find((item) => item.isDefault) ?? sources[0];
-    if (!source) {
-      return {
-        found: [],
-        pending: missing.map((jenkinsJob) => ({
-          jenkinsJob,
-          label: null,
-          candidates: [],
-          environment: describeJob(jenkinsJob, branch).environment,
-        })),
-      };
+    const candidates = jenkinsJobs.filter((job) => !ignored.includes(job));
+    const saved = (job: string) => services.find((service) => service.jenkinsJob === job);
+    // Escolhas da pessoa nunca são refeitas; as automáticas, só se a fonte do ambiente mudou.
+    if (!candidates.some((job) => saved(job)?.origin !== 'manual')) {
+      return { found: [], pending: [] };
     }
-    const available = new Set(await this.labels(source.uid));
-    const labels = SERVICE_LABELS.filter((label) => available.has(label));
-    const values = new Map<string, string[]>();
-    for (const label of labels) values.set(label, await this.labelValues(source.uid, label));
+    const sources = await this.datasources();
+    const plan = candidates
+      .map((jenkinsJob) => {
+        const info = describeJob(jenkinsJob, branch);
+        return { jenkinsJob, info, source: sourceForEnvironment(sources, info.environment) };
+      })
+      .filter(({ jenkinsJob, source }) => {
+        const current = saved(jenkinsJob);
+        return !current || (current.origin === 'automatic' && current.datasource !== source?.uid);
+      });
 
     const found: SavedService[] = [];
     const pending: GrafanaPending[] = [];
-    for (const jenkinsJob of missing) {
-      const info = describeJob(jenkinsJob, branch);
+    for (const { jenkinsJob, info, source } of plan) {
+      if (!source) {
+        pending.push({
+          jenkinsJob,
+          label: null,
+          candidates: [],
+          environment: info.environment,
+          datasource: null,
+        });
+        continue;
+      }
+      const available = new Set(await this.labels(source.uid));
+      const labels = SERVICE_LABELS.filter((label) => available.has(label));
       let match: { label: string; value: string } | null = null;
       let ranked: { label: string; values: string[] } | null = null;
       for (const label of labels) {
-        const list = values.get(label) ?? [];
+        const list = await this.labelValues(source.uid, label);
         const best = bestCandidate(list, info);
         if (best) {
           match = { label, value: best };
@@ -162,13 +169,15 @@ export class GrafanaService {
           datasource: source.uid,
           query: selector(match.label, match.value),
           jenkinsJob,
+          origin: 'automatic',
         });
-      } else {
+      } else if (!saved(jenkinsJob)) {
         pending.push({
           jenkinsJob,
           label: ranked?.label ?? labels[0] ?? null,
           candidates: ranked?.values.slice(0, 10) ?? [],
           environment: info.environment,
+          datasource: source.uid,
         });
       }
     }

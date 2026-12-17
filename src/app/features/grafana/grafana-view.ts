@@ -19,6 +19,7 @@ import { errorMessage } from '../../core/api/capygit-api';
 import { NotificationsStore } from '../../core/notifications/notifications.store';
 import { DialogService } from '../../shared/dialog/dialog.service';
 import { Icon } from '../../shared/icon/icon';
+import { ProjectsTransfer } from '../../core/state/projects-transfer';
 import { GrafanaStore } from './grafana.store';
 
 /** Períodos oferecidos, em minutos. */
@@ -31,7 +32,11 @@ const PERIODS = [
   { minutes: 10080, label: '7 dias' },
 ] as const;
 const PAGE = 500;
-const LIVE_MS = 5000;
+/** Intervalos do "Ao vivo", em segundos. */
+const LIVE_SECONDS = [5, 10, 15, 30] as const;
+const LIVE_KEY = 'capygit.grafana.aoVivo';
+/** Valor do período que abre os campos "de" e "até". */
+const CUSTOM = 0;
 /** Máximo de linhas na tela: o "ao vivo" descarta as mais antigas além disso. */
 const MAX_KEPT = 5000;
 const PERIOD_KEY = 'capygit.grafana.periodo';
@@ -43,6 +48,21 @@ const LEVEL_LABEL: Readonly<Record<GrafanaLogLine['level'], string>> = {
   debug: 'debug',
   unknown: '—',
 };
+
+/** `2025-03-04T09:05` no fuso local, como o campo `datetime-local` usa. */
+function localInput(ms: number): string {
+  const date = new Date(ms);
+  const pad = (value: number) => String(value).padStart(2, '0');
+  return (
+    `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}` +
+    `T${pad(date.getHours())}:${pad(date.getMinutes())}`
+  );
+}
+
+function readLiveSeconds(): number {
+  const saved = Number(localStorage.getItem(LIVE_KEY));
+  return (LIVE_SECONDS as readonly number[]).includes(saved) ? saved : LIVE_SECONDS[0];
+}
 
 function lineKey(line: GrafanaLogLine): string {
   return `${line.ts}|${line.line.length}|${line.line.slice(0, 120)}`;
@@ -124,7 +144,7 @@ function lineKey(line: GrafanaLogLine): string {
         </select>
         <select
           class="grafana__select"
-          title="Período"
+          title="Período: os últimos minutos ou horas, ou um intervalo de datas"
           [value]="period()"
           (change)="setPeriod(+$any($event.target).value)"
         >
@@ -133,17 +153,55 @@ function lineKey(line: GrafanaLogLine): string {
               Últimos {{ item.label }}
             </option>
           }
+          <option [value]="custom" [selected]="period() === custom">Intervalo de datas…</option>
         </select>
+        @if (period() === custom) {
+          <span class="grafana__range" [class.grafana__range--invalid]="!!rangeError()">
+            <input
+              type="datetime-local"
+              aria-label="De"
+              title="De"
+              [value]="from()"
+              (change)="setFrom($any($event.target).value)"
+            />
+            <span>até</span>
+            <input
+              type="datetime-local"
+              aria-label="Até"
+              title="Até"
+              [value]="to()"
+              (change)="setTo($any($event.target).value)"
+            />
+          </span>
+        }
         <button
           type="button"
           class="grafana__action"
           [class.grafana__action--on]="live()"
           [attr.aria-pressed]="live()"
-          title="Buscar linhas novas a cada 5 s"
+          [disabled]="period() === custom"
+          [title]="
+            period() === custom
+              ? 'O Ao vivo só funciona com Últimos… (o intervalo de datas é fixo)'
+              : 'Buscar linhas novas a cada ' + liveSeconds() + ' s'
+          "
           (click)="toggleLive()"
         >
           <span class="grafana__live-dot"></span> Ao vivo
         </button>
+        <select
+          class="grafana__select"
+          title="De quanto em quanto tempo o Ao vivo busca linhas novas"
+          [value]="liveSeconds()"
+          [disabled]="period() === custom"
+          (change)="setLiveSeconds(+$any($event.target).value)"
+        >
+          @for (seconds of liveOptions; track seconds) {
+            <option [value]="seconds" [selected]="seconds === liveSeconds()">
+              {{ seconds }} s
+            </option>
+          }
+        </select>
         <button
           type="button"
           class="grafana__action"
@@ -165,16 +223,16 @@ function lineKey(line: GrafanaLogLine): string {
       <button
         type="button"
         class="grafana__action"
-        title="Salvar num arquivo os serviços do Grafana de todos os repositórios"
-        (click)="exportAll()"
+        title="Salvar num arquivo a lista de repositórios com os jobs do Jenkins e os serviços do Grafana de cada um (sem senhas)"
+        (click)="transfer.exportAll()"
       >
         <app-icon name="download" [size]="12" /> Exportar
       </button>
       <button
         type="button"
         class="grafana__action"
-        title="Ler um arquivo exportado e aplicar nos repositórios deste computador"
-        (click)="importAll()"
+        title="Ler um arquivo exportado e aplicar nos repositórios deste computador (Jenkins, Grafana e a lista de repositórios)"
+        (click)="transfer.importAll()"
       >
         <app-icon name="folder-open" [size]="12" /> Importar
       </button>
@@ -202,6 +260,11 @@ function lineKey(line: GrafanaLogLine): string {
     }
 
     @if (service(); as current) {
+      @if (period() === custom && rangeError(); as message) {
+        <p class="grafana__warning" role="alert">
+          <app-icon name="warning" [size]="13" /> {{ message }}
+        </p>
+      }
       @if (error(); as message) {
         <p class="grafana__warning" role="alert">
           <app-icon name="warning" [size]="13" /> {{ message }}
@@ -313,9 +376,25 @@ export class GrafanaView {
   protected readonly grafana = inject(GrafanaStore);
   private readonly dialogs = inject(DialogService);
   private readonly notifications = inject(NotificationsStore);
+  protected readonly transfer = inject(ProjectsTransfer);
 
   protected readonly periods = PERIODS;
+  protected readonly custom = CUSTOM;
+  protected readonly liveOptions = LIVE_SECONDS;
   protected readonly period = signal(Number(localStorage.getItem(PERIOD_KEY)) || 60);
+  /** Campos "de" e "até" do intervalo de datas, como o `datetime-local` os mostra. */
+  protected readonly from = signal(localInput(Date.now() - 3600_000));
+  protected readonly to = signal(localInput(Date.now()));
+  protected readonly liveSeconds = signal(readLiveSeconds());
+  /** Intervalo de datas válido em uso (milissegundos), ou `null` se os campos não fecham. */
+  private readonly customRange = computed(() => {
+    const start = new Date(this.from()).getTime();
+    const end = new Date(this.to()).getTime();
+    return Number.isFinite(start) && Number.isFinite(end) && start < end ? { start, end } : null;
+  });
+  protected readonly rangeError = computed(() =>
+    this.customRange() ? null : 'Escolha um intervalo válido: o "de" tem que vir antes do "até".',
+  );
   protected readonly search = signal('');
   protected readonly level = signal<'error' | 'warn' | null>(null);
   protected readonly live = signal(false);
@@ -366,7 +445,8 @@ export class GrafanaView {
     // Serviço, período ou filtros mudaram: busca do zero.
     effect(() => {
       const service = this.service();
-      this.period();
+      const custom = this.period() === CUSTOM;
+      const range = custom ? this.customRange() : null;
       this.level();
       this.appliedSearch();
       untracked(() => {
@@ -374,17 +454,18 @@ export class GrafanaView {
         this.open.set(new Set());
         this.more.set(false);
         this.error.set(null);
-        if (service) void this.fetch('replace');
+        if (service && (!custom || range)) void this.fetch('replace');
       });
     });
-    const timer = setInterval(() => {
-      if (this.live() && document.visibilityState === 'visible' && !this.loading())
-        void this.fetch('newer');
-    }, LIVE_MS);
-    inject(DestroyRef).onDestroy(() => {
-      clearInterval(timer);
-      clearTimeout(this.searchTimer);
+    // O "Ao vivo" busca no intervalo escolhido; trocar o intervalo reinicia o relógio.
+    effect((onCleanup) => {
+      if (!this.live()) return;
+      const timer = setInterval(() => {
+        if (document.visibilityState === 'visible' && !this.loading()) void this.fetch('newer');
+      }, this.liveSeconds() * 1000);
+      onCleanup(() => clearInterval(timer));
     });
+    inject(DestroyRef).onDestroy(() => clearTimeout(this.searchTimer));
   }
 
   private request(start: number, end: number, limit = PAGE): GrafanaQuery | null {
@@ -403,11 +484,10 @@ export class GrafanaView {
 
   /** `replace`: período inteiro; `newer`: só o que chegou depois da linha mais nova; `older`: antes da mais antiga. */
   private async fetch(mode: 'replace' | 'newer' | 'older'): Promise<void> {
-    const now = Date.now();
     const current = this.lines();
-    const periodStart = now - this.period() * 60_000;
-    let start = periodStart;
-    let end = now;
+    const range = this.range();
+    if (!range) return;
+    let { start, end } = range;
     if (mode === 'newer' && current.length) start = current[0].time;
     if (mode === 'older' && current.length) end = current[current.length - 1].time;
     const request = this.request(start, end);
@@ -457,9 +537,34 @@ export class GrafanaView {
     this.level.set(value === 'error' || value === 'warn' ? value : null);
   }
 
+  /** Período em uso: os últimos minutos até agora, ou o intervalo de datas. */
+  private range(): { start: number; end: number } | null {
+    if (this.period() === CUSTOM) return this.customRange();
+    const now = Date.now();
+    return { start: now - this.period() * 60_000, end: now };
+  }
+
   protected setPeriod(minutes: number): void {
     this.period.set(minutes);
+    if (minutes === CUSTOM) {
+      // Intervalo fixo: não há linhas novas para o "Ao vivo" buscar.
+      this.live.set(false);
+      return;
+    }
     localStorage.setItem(PERIOD_KEY, String(minutes));
+  }
+
+  protected setFrom(value: string): void {
+    this.from.set(value);
+  }
+
+  protected setTo(value: string): void {
+    this.to.set(value);
+  }
+
+  protected setLiveSeconds(seconds: number): void {
+    this.liveSeconds.set(seconds);
+    localStorage.setItem(LIVE_KEY, String(seconds));
   }
 
   protected toggleLive(): void {
@@ -556,43 +661,11 @@ export class GrafanaView {
   }
 
   protected async openInGrafana(): Promise<void> {
-    const now = Date.now();
-    const request = this.request(now - this.period() * 60_000, now);
+    const range = this.range();
+    const request = range ? this.request(range.start, range.end) : null;
     if (!request) return;
     try {
       await this.grafana.open(request);
-    } catch (error) {
-      this.notifications.show('error', errorMessage(error));
-    }
-  }
-
-  protected async exportAll(): Promise<void> {
-    try {
-      const result = await this.grafana.exportAll();
-      if (!result) return;
-      this.notifications.show(
-        'success',
-        `${result.jobs} ${result.jobs === 1 ? 'serviço' : 'serviços'} de ${result.repositories} ` +
-          `${result.repositories === 1 ? 'repositório exportado' : 'repositórios exportados'} ` +
-          `para ${result.path}`,
-      );
-    } catch (error) {
-      this.notifications.show('error', errorMessage(error));
-    }
-  }
-
-  protected async importAll(): Promise<void> {
-    try {
-      const result = await this.grafana.importAll();
-      if (!result) return;
-      const missing = result.notFound.length
-        ? ` Não encontrados neste computador: ${result.notFound.join(', ')}.`
-        : '';
-      this.notifications.show(
-        result.repositories ? 'success' : 'info',
-        `${result.items} ${result.items === 1 ? 'serviço importado' : 'serviços importados'} em ` +
-          `${result.repositories} ${result.repositories === 1 ? 'repositório' : 'repositórios'}.${missing}`,
-      );
     } catch (error) {
       this.notifications.show('error', errorMessage(error));
     }

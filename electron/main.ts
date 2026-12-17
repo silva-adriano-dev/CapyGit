@@ -22,6 +22,7 @@ import { RecentRepos } from './services/repo/recent-repos';
 import { GrafanaConfigStore } from './services/grafana/grafana-config';
 import { GrafanaService } from './services/grafana/grafana-service';
 import { registerGrafanaIpc } from './ipc/grafana.ipc';
+import { registerTransferIpc } from './ipc/transfer.ipc';
 import { RepoRegistry } from './services/repo/repo-registry';
 import { UpdateService } from './services/update/update-service';
 import { APP_ORIGIN, registerAppScheme, serveAngularBuild } from './utils/app-protocol';
@@ -129,7 +130,6 @@ void app.whenReady().then(() => {
   );
   registerJenkinsIpc({
     registry,
-    recent,
     config: jenkinsConfig,
     jenkins: new JenkinsService(jenkinsConfig, (url, init) => net.fetch(url, init)),
   });
@@ -139,10 +139,10 @@ void app.whenReady().then(() => {
   );
   registerGrafanaIpc({
     registry,
-    recent,
     config: grafanaConfig,
     grafana: new GrafanaService(grafanaConfig, (url, init) => net.fetch(url, init)),
   });
+  registerTransferIpc({ recent, jenkinsConfig, grafanaConfig });
   const terminals = new TerminalService(
     spawnPty,
     () => detectShells(),
