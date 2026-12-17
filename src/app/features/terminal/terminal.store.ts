@@ -6,6 +6,7 @@ import { CAPYGIT_API, errorMessage } from '../../core/api/capygit-api';
 import { NotificationsStore } from '../../core/notifications/notifications.store';
 import { RepositoryStore } from '../../core/state/repository.store';
 import { ThemeService } from '../../core/theme/theme.service';
+import { preferences } from '../../core/preferences/preferences';
 
 const SHELL_KEY = 'capygit.terminal.shell';
 
@@ -36,7 +37,7 @@ export class TerminalStore {
   private readonly theme = inject(ThemeService);
 
   readonly shells = signal<readonly TerminalShell[]>([]);
-  readonly preferredShell = signal<string | null>(localStorage.getItem(SHELL_KEY));
+  readonly preferredShell = signal<string | null>(preferences.get(SHELL_KEY));
   private readonly all = signal<readonly TerminalTab[]>([]);
   private readonly activeByRepo = signal<ReadonlyMap<string, string>>(new Map());
   private readonly instances = new Map<string, Instance>();
@@ -142,7 +143,7 @@ export class TerminalStore {
       this.select(session.id);
       if (shellId) {
         this.preferredShell.set(shellId);
-        localStorage.setItem(SHELL_KEY, shellId);
+        preferences.set(SHELL_KEY, shellId);
       }
     } catch (error) {
       this.notifications.show('error', errorMessage(error));

@@ -1,6 +1,6 @@
-import { readFileSync, renameSync, writeFileSync } from 'node:fs';
 import type { GrafanaConfigInput, GrafanaConfigView } from '../../../shared/types';
-import { normalizeBaseUrl, type SecretBox } from '../jenkins/jenkins-config';
+import { SecretConfig, type Keyring, type LegacySecretBox } from '../credentials/secret-config';
+import { normalizeBaseUrl } from '../jenkins/jenkins-config';
 
 export interface GrafanaCredentials {
   readonly url: string;
@@ -8,42 +8,28 @@ export interface GrafanaCredentials {
   readonly password: string;
 }
 
-interface StoredConfig {
-  url?: unknown;
-  user?: unknown;
-  /** Senha cifrada pelo cofre do sistema, em base64. */
-  password?: unknown;
-}
-
-/** Endereço, usuário e senha do Grafana, num JSON na pasta de dados do app. */
+/** Endereço e usuário do Grafana num JSON na pasta comum; a senha no cofre do sistema. */
 export class GrafanaConfigStore {
-  constructor(
-    private readonly file: string,
-    private readonly secrets: SecretBox,
-  ) {}
+  private readonly store: SecretConfig;
+
+  constructor(file: string, keyring: Keyring, legacy?: LegacySecretBox) {
+    this.store = new SecretConfig(
+      file,
+      'grafana',
+      keyring,
+      legacy && { field: 'password', box: legacy },
+    );
+  }
 
   view(): GrafanaConfigView {
-    const stored = this.read();
-    return {
-      url: typeof stored.url === 'string' ? stored.url : '',
-      user: typeof stored.user === 'string' ? stored.user : '',
-      hasPassword: typeof stored.password === 'string' && stored.password !== '',
-    };
+    const { url, user, hasSecret } = this.store.view();
+    return { url, user, hasPassword: hasSecret };
   }
 
   /** Credenciais completas, ou `null` se falta algo. */
   credentials(): GrafanaCredentials | null {
-    const stored = this.read();
-    if (typeof stored.url !== 'string' || typeof stored.user !== 'string') return null;
-    if (typeof stored.password !== 'string' || !stored.password) return null;
-    try {
-      const password = this.secrets.decryptString(Buffer.from(stored.password, 'base64'));
-      return stored.url && stored.user && password
-        ? { url: stored.url, user: stored.user, password }
-        : null;
-    } catch {
-      return null;
-    }
+    const saved = this.store.credentials();
+    return saved && { url: saved.url, user: saved.user, password: saved.secret };
   }
 
   /**
@@ -63,28 +49,7 @@ export class GrafanaConfigStore {
 
   save(input: GrafanaConfigInput): GrafanaConfigView {
     const { url, user, password } = this.resolve(input);
-    if (!this.secrets.isEncryptionAvailable()) {
-      throw new Error(
-        'O sistema não oferece um cofre de senhas para guardar a senha com segurança',
-      );
-    }
-    const stored: StoredConfig = {
-      url,
-      user,
-      password: this.secrets.encryptString(password).toString('base64'),
-    };
-    const temporary = `${this.file}.tmp`;
-    writeFileSync(temporary, JSON.stringify(stored, null, 2), { mode: 0o600 });
-    renameSync(temporary, this.file);
+    this.store.save({ url, user, secret: password });
     return this.view();
-  }
-
-  private read(): StoredConfig {
-    try {
-      const parsed: unknown = JSON.parse(readFileSync(this.file, 'utf8'));
-      return parsed && typeof parsed === 'object' ? (parsed as StoredConfig) : {};
-    } catch {
-      return {};
-    }
   }
 }

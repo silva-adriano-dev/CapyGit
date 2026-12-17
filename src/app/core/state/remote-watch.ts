@@ -3,6 +3,7 @@ import { CAPYGIT_API, errorMessage } from '../api/capygit-api';
 import { NotificationsStore } from '../notifications/notifications.store';
 import { GitActions } from './git-actions';
 import { RepositoryStore } from './repository.store';
+import { preferences } from '../preferences/preferences';
 
 /** Intervalos que o usuário pode escolher para a verificação periódica; 0 desliga. */
 export const CHECK_INTERVALS_S = [30, 60, 120, 300, 600, 0] as const;
@@ -94,7 +95,7 @@ export class RemoteWatch {
 
   setInterval(seconds: CheckInterval): void {
     this.intervalS.set(seconds);
-    localStorage.setItem(INTERVAL_KEY, String(seconds));
+    preferences.set(INTERVAL_KEY, String(seconds));
   }
 
   /** Botão: busca agora, com progresso, e pode pedir credenciais. */
@@ -195,8 +196,8 @@ export function intervalLabel(seconds: CheckInterval): string {
 }
 
 function loadInterval(): CheckInterval {
-  const saved = Number(localStorage.getItem(INTERVAL_KEY));
-  return localStorage.getItem(INTERVAL_KEY) !== null &&
+  const saved = Number(preferences.get(INTERVAL_KEY));
+  return preferences.get(INTERVAL_KEY) !== null &&
     (CHECK_INTERVALS_S as readonly number[]).includes(saved)
     ? (saved as CheckInterval)
     : DEFAULT_INTERVAL_S;

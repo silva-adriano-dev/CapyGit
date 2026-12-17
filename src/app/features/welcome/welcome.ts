@@ -22,6 +22,13 @@ const START_ACTIONS: readonly StartAction[] = [
     run: (actions) => actions.openRepository(),
   },
   {
+    title: 'Adicionar pasta',
+    description:
+      'Põe na lista todos os repositórios de uma pasta e das subpastas dela (só o primeiro nível).',
+    icon: 'folder-git',
+    run: (actions) => actions.addRepositoryFolder(),
+  },
+  {
     title: 'Clonar',
     description: 'A partir de uma URL HTTPS ou SSH.',
     icon: 'download',

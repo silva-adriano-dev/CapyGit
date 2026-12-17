@@ -142,6 +142,14 @@ const THEME: Readonly<Record<ThemePreference, { label: string; icon: IconName }>
         <button class="menu__item" cdkMenuItem (cdkMenuItemTriggered)="actions.openRepository()">
           <app-icon name="folder-open" [size]="14" /> Abrir repositório…
         </button>
+        <button
+          class="menu__item"
+          cdkMenuItem
+          title="Põe na lista de repositórios todos os que estão na pasta escolhida e nas subpastas dela, só no primeiro nível."
+          (cdkMenuItemTriggered)="actions.addRepositoryFolder()"
+        >
+          <app-icon name="folder-git" [size]="14" /> Adicionar pasta com vários repositórios…
+        </button>
         <button class="menu__item" cdkMenuItem (cdkMenuItemTriggered)="actions.cloneRepository()">
           <app-icon name="download" [size]="14" /> Clonar…
         </button>

@@ -6,6 +6,16 @@ export interface ReleaseNotes {
 
 export const RELEASE_NOTES: readonly ReleaseNotes[] = [
   {
+    version: '0.18.0',
+    changes: [
+      'Nova opção "Adicionar pasta": escolha uma pasta e todos os repositórios dela e das subpastas do primeiro nível entram de uma vez na lista.',
+      'As versões Electron e Rust agora compartilham tudo: abas abertas, tema, painéis e as configurações do Jenkins e do Grafana. Trocar de versão não muda nada nem pede a senha de novo.',
+      'Token do Jenkins e senha do Grafana agora ficam no cofre de senhas do sistema (no Windows, o Gerenciador de Credenciais). Quem já tinha salvo na versão Electron não precisa digitar de novo.',
+      'No Windows há um instalador só, com as duas versões. A atualização automática usa ele e atualiza as versões que você tem instaladas, sem perguntar nada.',
+      'A versão Rust passa a se atualizar sozinha no Windows.',
+    ],
+  },
+  {
     version: '0.17.1',
     changes: [
       'Nova versão Rust do CapyGit: a mesma interface, bem mais leve (instalador de cerca de 6 MB e menos memória). No Windows, o instalador pergunta se você quer a versão Electron, a Rust ou as duas.',

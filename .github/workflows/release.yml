@@ -91,6 +91,24 @@ jobs:
           }
           & $makensis "/DVERSAO=$v" "/DELECTRON_SETUP=$electron" "/DRUST_SETUP=$rust" "/DSAIDA=$saida" "/DICONE=$icone" build/instalador-unificado.nsi
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          # Um instalador só no Windows: o da Electron vai dentro do único e sai da release.
+          Remove-Item $electron, "$electron.blockmap" -ErrorAction SilentlyContinue
+          # A atualização automática da Electron (electron-updater) passa a baixar o instalador
+          # único, que no modo --updated atualiza as versões instaladas sem perguntar nada.
+          $nome = Split-Path $saida -Leaf
+          $bytes = [IO.File]::ReadAllBytes($saida)
+          $sha512 = [Convert]::ToBase64String([Security.Cryptography.SHA512]::Create().ComputeHash($bytes))
+          $data = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ss.fffZ")
+          @(
+            "version: $v",
+            "files:",
+            "  - url: $nome",
+            "    sha512: $sha512",
+            "    size: $($bytes.Length)",
+            "path: $nome",
+            "sha512: $sha512",
+            "releaseDate: '$data'"
+          ) | Set-Content -Encoding utf8NoBOM release/latest.yml
       - uses: actions/upload-artifact@v4
         with:
           name: instaladores-${{ matrix.os }}

@@ -1,6 +1,7 @@
 import { computed, inject, Injectable, signal } from '@angular/core';
 import type { AppInfo } from '../../../../shared/types';
 import { CAPYGIT_API } from '../api/capygit-api';
+import { flushPreferences } from '../preferences/preferences';
 
 export type GitAvailability = 'checking' | 'ok' | 'outdated' | 'missing' | 'not-applicable';
 
@@ -24,6 +25,8 @@ export class AppInfoStore {
 
   /** Abre a outra versão do CapyGit (que vira a padrão) e fecha esta. */
   async switchVersion(): Promise<void> {
+    // A outra versão abre já com as abas e os painéis como estão agora.
+    flushPreferences();
     await this.api.invoke('app:switchVersion');
   }
 }

@@ -1,4 +1,4 @@
-//! Canais `app:*`, `update:*`, `askpass:*` e `terminal:*`.
+//! Canais `app:*`, `prefs:*`, `update:*`, `askpass:*` e `terminal:*`.
 
 use super::{Ctx, Reply};
 use crate::terminal::Output;
@@ -9,14 +9,6 @@ use tauri::{AppHandle, Emitter};
 use tauri_plugin_clipboard_manager::ClipboardExt;
 
 const MINIMUM_GIT_VERSION: [u64; 3] = [2, 30, 0];
-
-/// A versão Rust ainda não se atualiza sozinha: novas versões vêm pela página de releases.
-fn update_state() -> Value {
-    json!({
-        "kind": "unsupported",
-        "reason": "A versão Rust ainda não se atualiza sozinha. Baixe a nova versão na página de releases."
-    })
-}
 
 /// Mesmos nomes do `process.platform` do Node.
 fn platform() -> &'static str {
@@ -90,8 +82,32 @@ pub fn handle(ctx: &Ctx, channel: &str) -> Option<Reply> {
             });
             Ok(Value::Null)
         })(),
-        "update:state" | "update:check" => Ok(update_state()),
-        "update:install" => Ok(Value::Null),
+        "prefs:load" => Ok(ctx.state.preferences.load()),
+        "prefs:set" => (|| {
+            let key = v::text(f("key"), "chave", false)?;
+            let value = match f("value") {
+                None | Some(Value::Null) => None,
+                value => Some(v::text(value, "valor", true)?),
+            };
+            ctx.state.preferences.set(&key, value)?;
+            Ok(Value::Null)
+        })(),
+        "update:state" => Ok(ctx.state.updates.state()),
+        "update:check" => {
+            ctx.state.updates.check();
+            Ok(Value::Null)
+        }
+        // Abre o instalador no modo de atualização e fecha o app para ele trocar os arquivos.
+        "update:install" => {
+            if ctx.state.updates.install(false) {
+                let app = ctx.app.clone();
+                std::thread::spawn(move || {
+                    std::thread::sleep(std::time::Duration::from_millis(300));
+                    app.exit(0);
+                });
+            }
+            Ok(Value::Null)
+        }
         "askpass:answer" => (|| {
             let id = v::text(f("id"), "id", false)?;
             let answer = match f("answer") {

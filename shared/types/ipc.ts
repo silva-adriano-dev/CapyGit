@@ -25,6 +25,7 @@ import type {
   ProjectsImportResult,
 } from './grafana';
 import type {
+  AddFolderResult,
   BranchSyncStatus,
   CheckoutKind,
   CommandLogEntry,
@@ -56,6 +57,10 @@ export interface IpcContract {
   'app:info': { request: void; response: AppInfo };
   /** Abre a outra versão do CapyGit, que passa a ser a padrão, e fecha esta. */
   'app:switchVersion': { request: void; response: void };
+  /** Preferências da interface, comuns às duas versões; `null` se ainda não há arquivo. */
+  'prefs:load': { request: void; response: Record<string, string> | null };
+  /** Grava uma preferência (`capygit.*`); `value: null` apaga. */
+  'prefs:set': { request: { key: string; value: string | null }; response: void };
   'update:state': { request: void; response: UpdateState };
   /** Procura uma versão nova no GitHub; se houver, já começa a baixar. */
   'update:check': { request: void; response: void };
@@ -68,6 +73,8 @@ export interface IpcContract {
   'repo:openPath': { request: { path: string }; response: OpenRepoResult };
   'repo:init': { request: { path?: string }; response: OpenRepoResult };
   'repo:clone': { request: { url: string }; response: OpenRepoResult };
+  /** Escolhe uma pasta e põe na lista todos os repositórios dela e das subpastas diretas. */
+  'repo:addFolder': { request: void; response: AddFolderResult };
   'repo:recent': { request: void; response: RecentRepo[] };
   'repo:forgetRecent': { request: { path: string }; response: RecentRepo[] };
   'repo:info': { request: RepoRequest; response: RepoInfo };
@@ -274,6 +281,8 @@ export interface CapyGitApi {
 const channels: Record<IpcChannel, true> = {
   'app:info': true,
   'app:switchVersion': true,
+  'prefs:load': true,
+  'prefs:set': true,
   'update:state': true,
   'update:check': true,
   'update:install': true,
@@ -282,6 +291,7 @@ const channels: Record<IpcChannel, true> = {
   'repo:openPath': true,
   'repo:init': true,
   'repo:clone': true,
+  'repo:addFolder': true,
   'repo:recent': true,
   'repo:forgetRecent': true,
   'repo:info': true,

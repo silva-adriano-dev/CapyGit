@@ -15,6 +15,7 @@ import type {
 } from '../../../../shared/types';
 import { CAPYGIT_API, errorMessage } from '../api/capygit-api';
 import { NotificationsStore } from '../notifications/notifications.store';
+import { preferences } from '../preferences/preferences';
 
 export const LOG_PAGE_SIZE = 400;
 /** Até 4.000 commits atrás ao procurar o commit de uma branch ou tag. */
@@ -201,7 +202,7 @@ export class RepositoryStore {
       active: this.repo()?.path ?? null,
     };
     try {
-      localStorage.setItem(OPEN_TABS_KEY, JSON.stringify(saved));
+      preferences.set(OPEN_TABS_KEY, JSON.stringify(saved));
     } catch {
       // Sem armazenamento disponível, as abas só não sobrevivem ao reinício.
     }
@@ -402,7 +403,7 @@ export class RepositoryStore {
 
 function readSavedTabs(): SavedTabs | null {
   try {
-    const saved: unknown = JSON.parse(localStorage.getItem(OPEN_TABS_KEY) ?? 'null');
+    const saved: unknown = JSON.parse(preferences.get(OPEN_TABS_KEY) ?? 'null');
     if (
       typeof saved === 'object' &&
       saved !== null &&

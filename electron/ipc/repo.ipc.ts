@@ -3,6 +3,7 @@ import type { OpenRepoResult } from '../../shared/types';
 import * as git from '../services/git/git-service';
 import { dontAskPushTo, readProjectSettings } from '../services/repo/project-settings';
 import type { RecentRepos } from '../services/repo/recent-repos';
+import { findRepositories } from '../services/repo/repo-folder';
 import type { RepoRegistry } from '../services/repo/repo-registry';
 import { cloneUrl, refName, text } from '../utils/validate';
 import { progressReporter } from './emit';
@@ -57,6 +58,16 @@ export function registerRepoIpc({ registry, recent }: RepoIpcDependencies): void
     } finally {
       progress.done();
     }
+  });
+
+  handle('repo:addFolder', async (_request, event) => {
+    const folder = await pickFolder(event, 'Escolha a pasta com os repositórios');
+    if (!folder) return { kind: 'cancelled' };
+    const found = findRepositories(folder);
+    const before = recent.list().length;
+    for (const path of found) recent.add(path);
+    const list = recent.list();
+    return { kind: 'added', found: found.length, added: list.length - before, recent: list };
   });
 
   handle('repo:recent', async () => recent.list());

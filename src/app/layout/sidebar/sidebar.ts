@@ -18,6 +18,7 @@ import { GitActions } from '../../core/state/git-actions';
 import { RepositoryStore } from '../../core/state/repository.store';
 import { Icon } from '../../shared/icon/icon';
 import { branchTreeRows } from './branch-tree';
+import { preferences } from '../../core/preferences/preferences';
 
 type SectionId = 'local' | 'remote' | 'pull-requests' | 'tags' | 'stashes' | 'submodules';
 
@@ -25,7 +26,7 @@ const OPEN_SECTIONS_KEY = 'capygit.secoesAbertas';
 
 function loadOpenSections(): ReadonlySet<SectionId> {
   try {
-    const saved: unknown = JSON.parse(localStorage.getItem(OPEN_SECTIONS_KEY) ?? 'null');
+    const saved: unknown = JSON.parse(preferences.get(OPEN_SECTIONS_KEY) ?? 'null');
     if (Array.isArray(saved)) return new Set(saved as SectionId[]);
   } catch {
     // Valor corrompido: volta ao padrão.
@@ -575,7 +576,7 @@ export class Sidebar {
       if (!next.delete(id)) next.add(id);
       return next;
     });
-    localStorage.setItem(OPEN_SECTIONS_KEY, JSON.stringify([...this.openSections()]));
+    preferences.set(OPEN_SECTIONS_KEY, JSON.stringify([...this.openSections()]));
   }
 
   /** Pastas começam fechadas; enquanto há filtro, todas abrem para mostrar o que casou. */

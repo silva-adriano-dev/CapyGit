@@ -53,6 +53,23 @@ pub fn handle(ctx: &Ctx, channel: &str) -> Option<Reply> {
             Some(folder) => open_root(ctx, &folder),
             None => Ok(json!({ "kind": "cancelled" })),
         },
+        "repo:addFolder" => match pick_folder(ctx, "Escolha a pasta com os repositórios") {
+            Some(folder) => {
+                let found = crate::repo::folder::find_repositories(&folder);
+                let before = ctx.state.recent.list().len();
+                for path in &found {
+                    ctx.state.recent.add(path);
+                }
+                let list = ctx.state.recent.list();
+                Ok(json!({
+                    "kind": "added",
+                    "found": found.len(),
+                    "added": list.len() - before,
+                    "recent": list,
+                }))
+            }
+            None => Ok(json!({ "kind": "cancelled" })),
+        },
         // Recentes: o caminho vem da lista que o próprio app gravou.
         "repo:openPath" => (|| {
             let path = v::text(f("path"), "caminho", false)?;

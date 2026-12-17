@@ -1,24 +1,10 @@
-import { readFileSync, renameSync, writeFileSync } from 'node:fs';
 import type { JenkinsConfigInput, JenkinsConfigView } from '../../../shared/types';
-
-/** Cofre do sistema (o `safeStorage` do Electron), injetado para os testes. */
-export interface SecretBox {
-  isEncryptionAvailable(): boolean;
-  encryptString(plain: string): Buffer;
-  decryptString(encrypted: Buffer): string;
-}
+import { SecretConfig, type Keyring, type LegacySecretBox } from '../credentials/secret-config';
 
 export interface JenkinsCredentials {
   readonly url: string;
   readonly user: string;
   readonly token: string;
-}
-
-interface StoredConfig {
-  url?: unknown;
-  user?: unknown;
-  /** Token cifrado pelo cofre do sistema, em base64. */
-  token?: unknown;
 }
 
 /** `https://jenkins.empresa/` sem espaços e sempre com a barra no fim. */
@@ -32,35 +18,28 @@ export function normalizeBaseUrl(value: string): string {
   return url.toString().replace(/\/*$/, '/');
 }
 
-/** Endereço, usuário e API token do Jenkins, num JSON na pasta de dados do app. */
+/** Endereço e usuário do Jenkins num JSON na pasta comum; o API token no cofre do sistema. */
 export class JenkinsConfigStore {
-  constructor(
-    private readonly file: string,
-    private readonly secrets: SecretBox,
-  ) {}
+  private readonly store: SecretConfig;
+
+  constructor(file: string, keyring: Keyring, legacy?: LegacySecretBox) {
+    this.store = new SecretConfig(
+      file,
+      'jenkins',
+      keyring,
+      legacy && { field: 'token', box: legacy },
+    );
+  }
 
   view(): JenkinsConfigView {
-    const stored = this.read();
-    return {
-      url: typeof stored.url === 'string' ? stored.url : '',
-      user: typeof stored.user === 'string' ? stored.user : '',
-      hasToken: typeof stored.token === 'string' && stored.token !== '',
-    };
+    const { url, user, hasSecret } = this.store.view();
+    return { url, user, hasToken: hasSecret };
   }
 
   /** Credenciais completas, ou `null` se falta algo. */
   credentials(): JenkinsCredentials | null {
-    const stored = this.read();
-    if (typeof stored.url !== 'string' || typeof stored.user !== 'string') return null;
-    if (typeof stored.token !== 'string' || !stored.token) return null;
-    try {
-      const token = this.secrets.decryptString(Buffer.from(stored.token, 'base64'));
-      return stored.url && stored.user && token
-        ? { url: stored.url, user: stored.user, token }
-        : null;
-    } catch {
-      return null;
-    }
+    const saved = this.store.credentials();
+    return saved && { url: saved.url, user: saved.user, token: saved.secret };
   }
 
   /**
@@ -80,28 +59,7 @@ export class JenkinsConfigStore {
 
   save(input: JenkinsConfigInput): JenkinsConfigView {
     const { url, user, token } = this.resolve(input);
-    if (!this.secrets.isEncryptionAvailable()) {
-      throw new Error(
-        'O sistema não oferece um cofre de senhas para guardar o token com segurança',
-      );
-    }
-    const stored: StoredConfig = {
-      url,
-      user,
-      token: this.secrets.encryptString(token).toString('base64'),
-    };
-    const temporary = `${this.file}.tmp`;
-    writeFileSync(temporary, JSON.stringify(stored, null, 2), { mode: 0o600 });
-    renameSync(temporary, this.file);
+    this.store.save({ url, user, secret: token });
     return this.view();
-  }
-
-  private read(): StoredConfig {
-    try {
-      const parsed: unknown = JSON.parse(readFileSync(this.file, 'utf8'));
-      return parsed && typeof parsed === 'object' ? (parsed as StoredConfig) : {};
-    } catch {
-      return {};
-    }
   }
 }

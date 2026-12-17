@@ -1,13 +1,16 @@
-//! Endereço e usuário num JSON na pasta de dados do app; o segredo (token do Jenkins, senha
-//! do Grafana) só no cofre do sistema, junto com o endereço e o usuário para os quais vale.
+//! Endereço e usuário num JSON na pasta comum às duas versões; o segredo (token do Jenkins,
+//! senha do Grafana) só no cofre do sistema, junto com o endereço e o usuário para os quais
+//! vale. A versão Electron grava do mesmo jeito (mesmo arquivo, mesmo serviço e conta no cofre),
+//! então trocar de versão não pede a senha de novo.
 //! O segredo nunca volta para a interface e nunca vai para outro servidor ou usuário.
 
 use serde_json::{json, Value};
 use std::fs;
 use std::path::PathBuf;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
-const KEYRING_SERVICE: &str = "br.capygit.rust";
+/// Serviço no cofre do sistema, o mesmo da versão Electron.
+const KEYRING_SERVICE: &str = "capygit";
 
 #[derive(Clone, PartialEq, Debug)]
 pub struct Credentials {
@@ -22,6 +25,37 @@ pub struct CredentialStore {
     account: &'static str,
     /// Lido uma vez do cofre: a consulta ao Jenkins roda a cada 10 s.
     cache: Mutex<Option<Option<Credentials>>>,
+}
+
+/// Escolhe o cofre do sistema como o `@napi-rs/keyring` da versão Electron escolhe: no Linux, o
+/// Secret Service (chaveiro do GNOME/KDE) e, sem ele, o keyutils do kernel.
+fn use_system_store() -> Result<(), String> {
+    static READY: std::sync::OnceLock<Result<(), String>> = std::sync::OnceLock::new();
+    READY
+        .get_or_init(|| {
+            let none = std::collections::HashMap::new();
+            #[cfg(target_os = "linux")]
+            let store = dbus_secret_service_keyring_store::Store::new_with_configuration(&none)
+                .map(|s| s as Arc<keyring_core::CredentialStore>)
+                .or_else(|_| {
+                    linux_keyutils_keyring_store::Store::new_with_configuration(&none)
+                        .map(|s| s as Arc<keyring_core::CredentialStore>)
+                });
+            #[cfg(target_os = "windows")]
+            let store = windows_native_keyring_store::Store::new_with_configuration(&none)
+                .map(|s| s as Arc<keyring_core::CredentialStore>);
+            #[cfg(target_os = "macos")]
+            let store = apple_native_keyring_store::keychain::Store::new_with_configuration(&none)
+                .map(|s| s as Arc<keyring_core::CredentialStore>);
+            let store = store.map_err(|e| {
+                format!(
+                    "O sistema não ofereceu um cofre de senhas para guardar com segurança ({e})"
+                )
+            })?;
+            keyring_core::set_default_store(store);
+            Ok(())
+        })
+        .clone()
 }
 
 /// `https://jenkins.empresa/` sem espaços, sem busca e sempre com a barra no fim.
@@ -63,8 +97,9 @@ impl CredentialStore {
         )
     }
 
-    fn entry(&self) -> Result<keyring::Entry, String> {
-        keyring::Entry::new(KEYRING_SERVICE, self.account).map_err(|e| e.to_string())
+    fn entry(&self) -> Result<keyring_core::Entry, String> {
+        use_system_store()?;
+        keyring_core::Entry::new(KEYRING_SERVICE, self.account).map_err(|e| e.to_string())
     }
 
     /// Credenciais completas, ou `None` se falta algo.

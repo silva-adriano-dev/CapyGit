@@ -2,6 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import type { AppInfo, Commit, RepoInfo, StatusResult } from '../../shared/types';
 import { App } from './app';
 import { CAPYGIT_API } from './core/api/capygit-api';
+import { NotificationsStore } from './core/notifications/notifications.store';
 import { RepositoryStore } from './core/state/repository.store';
 import { fakeApi } from './testing/fake-api';
 
@@ -63,6 +64,34 @@ async function render(handlers: Parameters<typeof fakeApi>[0]) {
 describe('App', () => {
   beforeEach(() => localStorage.clear());
 
+  it('adiciona de uma vez os repositórios de uma pasta', async () => {
+    const recent = [
+      { path: '/codigo/api', name: 'api', openedAt: 1 },
+      { path: '/codigo/web', name: 'web', openedAt: 1 },
+    ];
+    const { fixture, screen, fake } = await render({
+      'app:info': () => ({ ...BASE, git: { version: '2.43.0', supported: true } }),
+      'repo:addFolder': () => ({ kind: 'added', found: 2, added: 1, recent }),
+    });
+    const card = [...screen.querySelectorAll<HTMLButtonElement>('.welcome__card')].find((item) =>
+      item.textContent?.includes('Adicionar pasta'),
+    );
+    expect(card?.textContent).toContain('só o primeiro nível');
+    card?.click();
+    await vi.waitFor(() =>
+      expect(
+        TestBed.inject(RepositoryStore)
+          .recent()
+          .map((repo) => repo.name),
+      ).toEqual(['api', 'web']),
+    );
+    await fixture.whenStable();
+    expect(fake.calls.some((call) => call.channel === 'repo:addFolder')).toBe(true);
+    expect(TestBed.inject(NotificationsStore).notifications().at(-1)?.message).toBe(
+      '2 repositórios encontrados (1 já estava na lista).',
+    );
+  });
+
   it('mostra as boas-vindas com as ações habilitadas quando há Git', async () => {
     const { screen } = await render({
       'app:info': () => ({ ...BASE, git: { version: '2.43.0', supported: true } }),
@@ -70,7 +99,7 @@ describe('App', () => {
 
     expect(screen.querySelector('h1')?.textContent).toContain('Bem-vindo ao CapyGit');
     const cards = [...screen.querySelectorAll<HTMLButtonElement>('.welcome__card')];
-    expect(cards.map((card) => card.disabled)).toEqual([false, false, false]);
+    expect(cards.map((card) => card.disabled)).toEqual([false, false, false, false]);
     expect(screen.querySelector('app-status-bar')?.textContent).toContain('Git 2.43.0');
   });
 

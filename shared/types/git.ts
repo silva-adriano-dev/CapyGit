@@ -127,6 +127,16 @@ export type OpenRepoResult =
   | { readonly kind: 'not-repository'; readonly path: string }
   | { readonly kind: 'cancelled' };
 
+/** Pasta com vários repositórios: quantos achou e quantos eram novos na lista. */
+export type AddFolderResult =
+  | { readonly kind: 'cancelled' }
+  | {
+      readonly kind: 'added';
+      readonly found: number;
+      readonly added: number;
+      readonly recent: readonly RecentRepo[];
+    };
+
 export type ResetMode = 'soft' | 'mixed' | 'hard';
 export type CheckoutKind = 'local' | 'remote' | 'commit';
 

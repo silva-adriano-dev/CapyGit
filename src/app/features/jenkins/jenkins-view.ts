@@ -18,6 +18,7 @@ import { BuildState, buildState, formatDuration, STATE_LABEL } from './jenkins-f
 import { JenkinsStages } from './jenkins-stages';
 import { removeJenkinsJob } from './jenkins-remove';
 import { JENKINS_REFRESH_MS, JenkinsGroup, JenkinsStore } from './jenkins.store';
+import { preferences } from '../../core/preferences/preferences';
 
 const NAME_WIDTH_KEY = 'capygit.jenkins.larguraNome';
 const NAME_WIDTH_DEFAULT = 260;
@@ -25,7 +26,7 @@ const NAME_WIDTH_MIN = 120;
 const NAME_WIDTH_MAX = 900;
 
 function loadNameWidth(): number {
-  const saved = Number(localStorage.getItem(NAME_WIDTH_KEY));
+  const saved = Number(preferences.get(NAME_WIDTH_KEY));
   return Number.isFinite(saved) && saved >= NAME_WIDTH_MIN
     ? Math.min(saved, NAME_WIDTH_MAX)
     : NAME_WIDTH_DEFAULT;
@@ -374,7 +375,7 @@ export class JenkinsView {
       handle.removeEventListener('pointerup', stop);
       handle.removeEventListener('pointercancel', stop);
       this.resizing.set(false);
-      localStorage.setItem(NAME_WIDTH_KEY, String(this.nameWidth()));
+      preferences.set(NAME_WIDTH_KEY, String(this.nameWidth()));
     };
     handle.addEventListener('pointermove', move);
     handle.addEventListener('pointerup', stop);
@@ -383,7 +384,7 @@ export class JenkinsView {
 
   protected resetWidth(): void {
     this.nameWidth.set(NAME_WIDTH_DEFAULT);
-    localStorage.removeItem(NAME_WIDTH_KEY);
+    preferences.remove(NAME_WIDTH_KEY);
   }
 
   protected viewLog(job: JenkinsJob, stage?: JenkinsStageDetail): void {

@@ -26,6 +26,8 @@ pub struct State {
     pub jenkins: Jenkins,
     pub grafana: Grafana,
     pub terminals: Arc<Terminals>,
+    pub preferences: crate::preferences::Preferences,
+    pub updates: Arc<crate::update::Updater>,
 }
 
 pub type Reply = Result<Value, String>;

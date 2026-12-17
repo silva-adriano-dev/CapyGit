@@ -2,14 +2,19 @@ import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { JenkinsConfigStore, type SecretBox } from './jenkins-config';
+import type { Keyring } from '../credentials/secret-config';
+import { JenkinsConfigStore } from './jenkins-config';
 import { jobUrl, JenkinsService, mergeDetected, type FetchFn } from './jenkins-service';
 
-const secrets: SecretBox = {
-  isEncryptionAvailable: () => true,
-  encryptString: (plain) => Buffer.from(`cifrado:${plain}`),
-  decryptString: (data) => data.toString().replace(/^cifrado:/, ''),
-};
+/** Cofre do sistema em memória, para os testes. */
+function memoryKeyring(): Keyring & { values: Map<string, string> } {
+  const values = new Map<string, string>();
+  return {
+    values,
+    get: (account) => values.get(account) ?? null,
+    set: (a, v) => void values.set(a, v),
+  };
+}
 
 const BASE = 'https://jenkins.empresa/';
 
@@ -33,7 +38,7 @@ describe('JenkinsService', () => {
 
   beforeEach(() => {
     file = join(mkdtempSync(join(tmpdir(), 'capy-jenkins-')), 'jenkins.json');
-    config = new JenkinsConfigStore(file, secrets);
+    config = new JenkinsConfigStore(file, memoryKeyring());
   });
 
   it('guarda o token cifrado e nunca o devolve para a interface', () => {
@@ -152,7 +157,7 @@ describe('jobs gravados e manuais', () => {
   beforeEach(() => {
     config = new JenkinsConfigStore(
       join(mkdtempSync(join(tmpdir(), 'capy-jenkins-')), 'jenkins.json'),
-      secrets,
+      memoryKeyring(),
     );
     config.save({ url: BASE, user: 'ana', token: 'tok' });
   });

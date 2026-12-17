@@ -57,6 +57,26 @@ export class GitActions {
     await this.handleOpen(await this.call('repo:open'));
   }
 
+  /** Põe na lista todos os repositórios de uma pasta (ela e as subpastas diretas). */
+  async addRepositoryFolder(): Promise<void> {
+    const result = await this.call('repo:addFolder');
+    if (!result || result.kind === 'cancelled') return;
+    this.store.recent.set(result.recent);
+    if (result.found === 0) {
+      this.notifications.show(
+        'info',
+        'Nenhum repositório encontrado na pasta nem nas subpastas do primeiro nível.',
+      );
+      return;
+    }
+    const already = result.found - result.added;
+    this.notifications.show(
+      'success',
+      `${result.found} ${plural(result.found, 'repositório encontrado', 'repositórios encontrados')}` +
+        (already > 0 ? ` (${already} já ${plural(already, 'estava', 'estavam')} na lista).` : '.'),
+    );
+  }
+
   async openRecent(path: string): Promise<void> {
     try {
       await this.handleOpen(await this.api.invoke('repo:openPath', { path }));

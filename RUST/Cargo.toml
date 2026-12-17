@@ -24,7 +24,10 @@ getrandom = "0.3"
 ureq = { version = "3", features = ["platform-verifier"] }
 base64 = "0.22"
 regex = "1"
-keyring = { version = "3", features = ["apple-native", "windows-native", "sync-secret-service", "crypto-rust"] }
+# As mesmas lojas do cofre que o @napi-rs/keyring da versão Electron usa: as duas leem e
+# gravam o segredo do mesmo jeito.
+keyring-core = "1"
+sha2 = "0.10"
 portable-pty = "0.9"
 tauri-plugin-clipboard-manager = "2"
 urlencoding = "2"
@@ -36,3 +39,13 @@ lto = true
 opt-level = "s"
 panic = "abort"
 strip = true
+
+[target.'cfg(target_os = "windows")'.dependencies]
+windows-native-keyring-store = "1"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+apple-native-keyring-store = { version = "1", features = ["keychain"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+dbus-secret-service-keyring-store = { version = "1", features = ["crypto-rust"] }
+linux-keyutils-keyring-store = "1"

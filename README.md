@@ -8,12 +8,13 @@ Cliente Git desktop (Electron + Angular) com gráfico de commits e integração 
 
 Baixe a versão mais recente na página de [Releases](https://github.com/silva-adriano-dev/CapyGit/releases/latest):
 
-| Sistema                           | Arquivo                                   |
-| --------------------------------- | ----------------------------------------- |
-| Windows — instalador              | `CapyGit-<versão>-windows-instalador.exe` |
-| Windows — portátil (sem instalar) | `CapyGit-<versão>-windows-portatil.exe`   |
-| Linux — Debian/Ubuntu/Pop!_OS     | `CapyGit-<versão>-linux-amd64.deb`        |
-| Linux — qualquer distribuição     | `CapyGit-<versão>-linux-x86_64.AppImage`  |
+| Sistema                                          | Arquivo                                                |
+| ------------------------------------------------ | ------------------------------------------------------ |
+| Windows — instalador (Electron, Rust ou as duas) | `CapyGit-<versão>-windows-instalador.exe`              |
+| Windows — portátil (sem instalar)                | `CapyGit-<versão>-windows-portatil.exe`                |
+| Linux — Debian/Ubuntu/Pop!_OS                    | `CapyGit-<versão>-linux-amd64.deb`                     |
+| Linux — qualquer distribuição                    | `CapyGit-<versão>-linux-x86_64.AppImage`               |
+| Linux — versão Rust (mais leve)                  | `CapyGit-Rust-<versão>-linux-amd64.deb` ou `.AppImage` |
 
 É preciso ter o Git 2.30+ instalado.
 
@@ -28,9 +29,9 @@ A tag `vX.Y.Z` dispara o workflow [Release](.github/workflows/release.yml), que 
 
 ## Atualização automática
 
-O CapyGit instalado (instalador do Windows, AppImage ou `.deb`) procura versões novas nos releases do GitHub ao abrir e a cada 6 horas. A versão nova é baixada em segundo plano; um botão na barra de status reinicia o app já atualizado (ou ela é instalada ao fechar). Clicar na versão, no canto da barra de status, procura atualizações na hora. A versão portátil do Windows não se atualiza sozinha.
+O CapyGit instalado (instalador do Windows, AppImage ou `.deb`) procura versões novas nos releases do GitHub ao abrir e a cada 6 horas. A versão nova é baixada em segundo plano; um botão na barra de status reinicia o app já atualizado (ou ela é instalada ao fechar). Clicar na versão, no canto da barra de status, procura atualizações na hora. No Windows, as duas versões (Electron e Rust) se atualizam pelo mesmo instalador único, que no modo de atualização não pergunta nada e atualiza só as versões instaladas. A versão portátil do Windows e a versão Rust no Linux não se atualizam sozinhas.
 
-Para isso o release precisa dos arquivos `latest.yml`, `latest-linux.yml` e `*.blockmap`, que o workflow já publica junto com os instaladores.
+Para isso o release precisa dos arquivos `latest.yml` (aponta para o instalador único), `latest-linux.yml` e `*.blockmap`, que o workflow já publica junto com os instaladores.
 
 ## Requisitos
 

@@ -1,4 +1,5 @@
 import { computed, Injectable, signal } from '@angular/core';
+import { preferences } from '../../core/preferences/preferences';
 
 export type GraphColumnId = 'refs' | 'graph' | 'message' | 'author' | 'date';
 
@@ -58,7 +59,7 @@ export class GraphColumnsStore {
 
   private save(): void {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(this.custom()));
+      preferences.set(STORAGE_KEY, JSON.stringify(this.custom()));
     } catch {
       // Sem armazenamento: as larguras valem só até fechar o app.
     }
@@ -67,7 +68,7 @@ export class GraphColumnsStore {
 
 function readSaved(): Widths {
   try {
-    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}') as Record<string, unknown>;
+    const saved = JSON.parse(preferences.get(STORAGE_KEY) ?? '{}') as Record<string, unknown>;
     const widths: Widths = {};
     for (const id of Object.keys(GRAPH_COLUMNS) as GraphColumnId[]) {
       const value = saved[id];

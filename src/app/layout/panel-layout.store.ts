@@ -1,4 +1,5 @@
 import { Injectable, signal } from '@angular/core';
+import { preferences } from '../core/preferences/preferences';
 
 export type PanelId = 'sidebar' | 'details' | 'bottom' | 'tabs';
 
@@ -41,12 +42,12 @@ export class PanelLayoutStore {
 
   setTabsPosition(position: TabsPosition): void {
     this.position.set(position);
-    localStorage.setItem(TABS_POSITION_KEY, position);
+    preferences.set(TABS_POSITION_KEY, position);
   }
 
   resize(panel: PanelId, size: number): void {
     this.sizes.update((sizes) => ({ ...sizes, [panel]: clampPanelSize(panel, size) }));
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(this.sizes()));
+    preferences.set(STORAGE_KEY, JSON.stringify(this.sizes()));
   }
 
   size(panel: PanelId): number {
@@ -62,7 +63,7 @@ function readStoredSizes(): Record<PanelId, number> {
     tabs: PANEL_LIMITS.tabs.initial,
   };
   try {
-    const stored = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}') as Partial<
+    const stored = JSON.parse(preferences.get(STORAGE_KEY) ?? '{}') as Partial<
       Record<PanelId, unknown>
     >;
     for (const panel of Object.keys(defaults) as PanelId[]) {
@@ -76,5 +77,5 @@ function readStoredSizes(): Record<PanelId, number> {
 }
 
 function readStoredPosition(): TabsPosition {
-  return localStorage.getItem(TABS_POSITION_KEY) === 'side' ? 'side' : 'top';
+  return preferences.get(TABS_POSITION_KEY) === 'side' ? 'side' : 'top';
 }

@@ -2,6 +2,7 @@ import { app, BrowserWindow, dialog, net, safeStorage, shell } from 'electron';
 import { autoUpdater } from 'electron-updater';
 import { join, sep } from 'node:path';
 import { registerAppIpc } from './ipc/app.ipc';
+import { PreferencesFile } from './services/app/preferences';
 import { registerAskpassIpc } from './ipc/askpass.ipc';
 import { emit } from './ipc/emit';
 import { registerGitIpc } from './ipc/git.ipc';
@@ -17,6 +18,7 @@ import { AskpassBroker } from './services/askpass/askpass-broker';
 import { AskpassServer } from './services/askpass/askpass-server';
 import { onGitCommand, setGitEnvironment } from './services/git/git-runner';
 import { RepoQueue } from './services/git/repo-queue';
+import { systemKeyring } from './services/credentials/secret-config';
 import { JenkinsConfigStore } from './services/jenkins/jenkins-config';
 import { JenkinsService } from './services/jenkins/jenkins-service';
 import { RecentRepos } from './services/repo/recent-repos';
@@ -162,13 +164,16 @@ void app.whenReady().then(async () => {
   updates.start();
   app.on('will-quit', () => updates.stop());
 
-  registerAppIpc(variants);
+  registerAppIpc(variants, new PreferencesFile(join(app.getPath('userData'), 'preferencias.json')));
   registerUpdateIpc(updates);
   registerAskpassIpc(askpass);
   registerRepoIpc({ registry, recent });
   registerGitIpc({ registry, queue: new RepoQueue() });
+  // Pasta e cofre comuns com a versão Rust: trocar de versão não pede a senha de novo.
+  const keyring = systemKeyring();
   const jenkinsConfig = new JenkinsConfigStore(
     join(app.getPath('userData'), 'jenkins.json'),
+    keyring,
     safeStorage,
   );
   registerJenkinsIpc({
@@ -178,6 +183,7 @@ void app.whenReady().then(async () => {
   });
   const grafanaConfig = new GrafanaConfigStore(
     join(app.getPath('userData'), 'grafana.json'),
+    keyring,
     safeStorage,
   );
   registerGrafanaIpc({

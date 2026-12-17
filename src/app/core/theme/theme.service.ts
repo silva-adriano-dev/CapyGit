@@ -1,4 +1,5 @@
 import { DOCUMENT, effect, inject, Injectable, signal } from '@angular/core';
+import { preferences } from '../preferences/preferences';
 
 export type ThemePreference = 'system' | 'light' | 'dark';
 
@@ -27,7 +28,7 @@ export class ThemeService {
     effect(() => {
       const preference = this.state();
       this.document.documentElement.style.colorScheme = COLOR_SCHEME[preference];
-      localStorage.setItem(STORAGE_KEY, preference);
+      preferences.set(STORAGE_KEY, preference);
     });
   }
 
@@ -41,7 +42,7 @@ export class ThemeService {
 }
 
 function readStoredPreference(): ThemePreference {
-  const stored = localStorage.getItem(STORAGE_KEY);
+  const stored = preferences.get(STORAGE_KEY);
   return stored === 'light' || stored === 'dark' || stored === 'system'
     ? stored
     : DEFAULT_PREFERENCE;

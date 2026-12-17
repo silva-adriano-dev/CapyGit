@@ -3,6 +3,7 @@ import { Dialog } from '@angular/cdk/dialog';
 import type { AppInfo } from '../../../../shared/types';
 import { notesFor } from './release-notes';
 import type { WhatsNewDialogData } from './whats-new-dialog';
+import { preferences } from '../../core/preferences/preferences';
 
 const SEEN_VERSION_KEY = 'capygit.versaoVista';
 
@@ -16,9 +17,9 @@ export class WhatsNewService {
 
   async showIfNew(info: AppInfo | null): Promise<void> {
     if (!info || info.platform === 'browser') return;
-    if (localStorage.getItem(SEEN_VERSION_KEY) === info.version) return;
+    if (preferences.get(SEEN_VERSION_KEY) === info.version) return;
     // Marca já ao abrir: fechar com Esc ou clicando fora também conta como visto.
-    localStorage.setItem(SEEN_VERSION_KEY, info.version);
+    preferences.set(SEEN_VERSION_KEY, info.version);
     await this.open(info.version);
   }
 

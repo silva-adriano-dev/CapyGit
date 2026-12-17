@@ -21,6 +21,7 @@ import { DialogService } from '../../shared/dialog/dialog.service';
 import { Icon } from '../../shared/icon/icon';
 import { ProjectsTransfer } from '../../core/state/projects-transfer';
 import { GrafanaStore } from './grafana.store';
+import { preferences } from '../../core/preferences/preferences';
 
 /** Períodos oferecidos, em minutos. */
 const PERIODS = [
@@ -60,7 +61,7 @@ function localInput(ms: number): string {
 }
 
 function readLiveSeconds(): number {
-  const saved = Number(localStorage.getItem(LIVE_KEY));
+  const saved = Number(preferences.get(LIVE_KEY));
   return (LIVE_SECONDS as readonly number[]).includes(saved) ? saved : LIVE_SECONDS[0];
 }
 
@@ -381,7 +382,7 @@ export class GrafanaView {
   protected readonly periods = PERIODS;
   protected readonly custom = CUSTOM;
   protected readonly liveOptions = LIVE_SECONDS;
-  protected readonly period = signal(Number(localStorage.getItem(PERIOD_KEY)) || 60);
+  protected readonly period = signal(Number(preferences.get(PERIOD_KEY)) || 60);
   /** Campos "de" e "até" do intervalo de datas, como o `datetime-local` os mostra. */
   protected readonly from = signal(localInput(Date.now() - 3600_000));
   protected readonly to = signal(localInput(Date.now()));
@@ -551,7 +552,7 @@ export class GrafanaView {
       this.live.set(false);
       return;
     }
-    localStorage.setItem(PERIOD_KEY, String(minutes));
+    preferences.set(PERIOD_KEY, String(minutes));
   }
 
   protected setFrom(value: string): void {
@@ -564,7 +565,7 @@ export class GrafanaView {
 
   protected setLiveSeconds(seconds: number): void {
     this.liveSeconds.set(seconds);
-    localStorage.setItem(LIVE_KEY, String(seconds));
+    preferences.set(LIVE_KEY, String(seconds));
   }
 
   protected toggleLive(): void {

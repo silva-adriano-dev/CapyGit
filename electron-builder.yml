@@ -11,6 +11,8 @@ asarUnpack:
   - dist-electron/electron/askpass-helper.js
   # Terminal: o binário nativo e, no Windows, o conpty.dll/OpenConsole.exe rodam fora do asar.
   - node_modules/node-pty/**
+  # Cofre do sistema (binário nativo do @napi-rs/keyring).
+  - node_modules/@napi-rs/keyring*/**
 # O node-pty usa N-API: o binário já serve para o Electron (prebuilds no Windows, compilado no
 # npm ci no Linux). Recompilar aqui só arriscaria quebrar o build do Windows.
 npmRebuild: false
@@ -41,8 +43,8 @@ nsis:
   createDesktopShortcut: true
   createStartMenuShortcut: true
   shortcutName: CapyGit
-  # Só a versão Electron: é o que a atualização automática baixa. Quem instala pela primeira vez
-  # usa o instalador único (build/instalador-unificado.nsi), que pergunta Electron, Rust ou as duas.
+  # Só a versão Electron. Não sai na release: vai dentro do instalador único
+  # (build/instalador-unificado.nsi), que é o que a pessoa baixa e o que a atualização usa.
   artifactName: CapyGit-${version}-windows-electron.${ext}
 portable:
   artifactName: CapyGit-${version}-windows-portatil.${ext}

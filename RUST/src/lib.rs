@@ -5,8 +5,10 @@ mod askpass;
 mod git;
 mod ipc;
 mod net;
+mod preferences;
 mod repo;
 mod terminal;
+mod update;
 mod validate;
 mod variant;
 
@@ -54,6 +56,31 @@ fn ask_default_variant(app: AppHandle) {
         });
 }
 
+/// Arquivo na pasta comum às duas versões. Se só existe o da 0.17 (na pasta da Rust), traz o
+/// endereço e o usuário; o segredo daquela versão ficou noutro lugar do cofre e é pedido de novo.
+fn shared_file(
+    shared: &std::path::Path,
+    data_dir: &std::path::Path,
+    name: &str,
+) -> std::path::PathBuf {
+    let file = shared.join(name);
+    let old = data_dir.join(name);
+    if !file.exists() {
+        if let Some(stored) = std::fs::read_to_string(&old)
+            .ok()
+            .and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok())
+        {
+            let moved = json!({ "url": stored["url"], "user": stored["user"] });
+            if std::fs::create_dir_all(shared).is_ok()
+                && std::fs::write(&file, serde_json::to_string_pretty(&moved).unwrap()).is_ok()
+            {
+                let _ = std::fs::remove_file(&old);
+            }
+        }
+    }
+    file
+}
+
 fn create_window(app: &AppHandle) -> tauri::Result<()> {
     let mut window = WebviewWindowBuilder::new(app, "main", WebviewUrl::default())
         .title("CapyGit Rust")
@@ -96,8 +123,8 @@ pub fn run() {
             let handle = app.handle().clone();
             let data_dir = app.path().app_data_dir()?;
             std::fs::create_dir_all(&data_dir)?;
-            // A mesma lista de repositórios da versão Electron (mesmo arquivo e formato):
-            // trocar de versão não muda os repositórios recentes.
+            // A mesma pasta da versão Electron: repositórios recentes, preferências e o
+            // Jenkins/Grafana são os mesmos nas duas, e trocar de versão não muda nada.
             let shared = dirs::config_dir()
                 .map(|c| c.join("capygit"))
                 .unwrap_or_else(|| data_dir.clone());
@@ -128,14 +155,26 @@ pub fn run() {
                 queues: Mutex::new(Default::default()),
                 askpass: broker,
                 jenkins: Jenkins::new(CredentialStore::new(
-                    data_dir.join("jenkins.json"),
+                    shared_file(&shared, &data_dir, "jenkins.json"),
                     "jenkins",
                 )),
                 grafana: Grafana::new(CredentialStore::new(
-                    data_dir.join("grafana.json"),
+                    shared_file(&shared, &data_dir, "grafana.json"),
                     "grafana",
                 )),
                 terminals: Arc::new(terminal::Terminals::new()),
+                preferences: preferences::Preferences::new(shared.join("preferencias.json")),
+                updates: {
+                    let publisher = handle.clone();
+                    let updates = update::Updater::new(
+                        app.package_info().version.to_string(),
+                        move |state| {
+                            let _ = publisher.emit("update:state", state);
+                        },
+                    );
+                    updates.start();
+                    updates
+                },
             });
 
             variant::record_self();
@@ -151,7 +190,10 @@ pub fn run() {
         .expect("falha ao iniciar o CapyGit Rust");
     app.run(|app, event| {
         if let RunEvent::Exit = event {
-            app.state::<ipc::State>().terminals.kill_all();
+            let state = app.state::<ipc::State>();
+            state.terminals.kill_all();
+            // Atualização baixada e não instalada: instala em silêncio ao fechar.
+            state.updates.install(true);
         }
     });
 }

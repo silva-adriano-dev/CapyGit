@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { SecretBox } from '../jenkins/jenkins-config';
+import type { Keyring } from '../credentials/secret-config';
 import type { FetchFn } from '../jenkins/jenkins-service';
 import { runGit } from '../git/git-runner';
 import {
@@ -28,11 +28,15 @@ import { GrafanaService } from './grafana-service';
 
 vi.mock('electron', () => ({}));
 
-const secrets: SecretBox = {
-  isEncryptionAvailable: () => true,
-  encryptString: (plain) => Buffer.from(`cifrado:${plain}`),
-  decryptString: (data) => data.toString().replace(/^cifrado:/, ''),
-};
+/** Cofre do sistema em memória, para os testes. */
+function memoryKeyring(): Keyring & { values: Map<string, string> } {
+  const values = new Map<string, string>();
+  return {
+    values,
+    get: (account) => values.get(account) ?? null,
+    set: (a, v) => void values.set(a, v),
+  };
+}
 
 const BASE = 'https://grafana.empresa/';
 
@@ -235,7 +239,7 @@ describe('GrafanaService', () => {
 
   beforeEach(() => {
     dir = mkdtempSync(join(tmpdir(), 'capy-grafana-'));
-    config = new GrafanaConfigStore(join(dir, 'grafana.json'), secrets);
+    config = new GrafanaConfigStore(join(dir, 'grafana.json'), memoryKeyring());
   });
 
   afterEach(() => rmSync(dir, { recursive: true, force: true }));

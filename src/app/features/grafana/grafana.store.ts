@@ -7,12 +7,13 @@ import type {
 } from '../../../../shared/types';
 import { CAPYGIT_API, errorMessage } from '../../core/api/capygit-api';
 import { RepositoryStore } from '../../core/state/repository.store';
+import { preferences } from '../../core/preferences/preferences';
 
 const SELECTED_KEY = 'capygit.grafana.servico';
 
 function readSelected(): Record<string, string> {
   try {
-    const parsed: unknown = JSON.parse(localStorage.getItem(SELECTED_KEY) ?? '{}');
+    const parsed: unknown = JSON.parse(preferences.get(SELECTED_KEY) ?? '{}');
     return parsed && typeof parsed === 'object' ? (parsed as Record<string, string>) : {};
   } catch {
     return {};
@@ -99,7 +100,7 @@ export class GrafanaStore {
     const path = this.repoPath();
     if (!path) return;
     this.selected.update((selected) => ({ ...selected, [`${path}|${branch}`]: name }));
-    localStorage.setItem(SELECTED_KEY, JSON.stringify(this.selected()));
+    preferences.set(SELECTED_KEY, JSON.stringify(this.selected()));
   }
 
   async saveService(service: GrafanaService): Promise<void> {
