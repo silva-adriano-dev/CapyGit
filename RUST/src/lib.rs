@@ -87,6 +87,9 @@ fn create_window(app: &AppHandle) -> tauri::Result<()> {
         .inner_size(1400.0, 900.0)
         .min_inner_size(960.0, 600.0)
         .initialization_script(include_str!("bridge.js"))
+        // Sem isso o Tauri captura o arrasto de arquivos e o drag-and-drop do HTML (arrastar
+        // uma branch sobre outra) para de funcionar no Windows e no Linux.
+        .disable_drag_drop_handler()
         // Nasce escondida e com o fundo do tema escuro: nada de clarão branco ao abrir.
         .visible(false)
         .background_color(tauri::window::Color(0x14, 0x17, 0x1c, 0xff))

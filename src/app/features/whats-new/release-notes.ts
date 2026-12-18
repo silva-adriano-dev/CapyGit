@@ -6,6 +6,12 @@ export interface ReleaseNotes {
 
 export const RELEASE_NOTES: readonly ReleaseNotes[] = [
   {
+    version: '0.18.1',
+    changes: [
+      'Versão Rust: corrigido arrastar uma branch para cima de outra, que não abria o menu de merge, rebase e reset.',
+    ],
+  },
+  {
     version: '0.18.0',
     changes: [
       'Nova opção "Adicionar pasta": escolha uma pasta e todos os repositórios dela e das subpastas do primeiro nível entram de uma vez na lista.',
