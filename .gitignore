@@ -43,8 +43,7 @@ __screenshots__/
 .DS_Store
 Thumbs.db
 
-# Electron
-/dist-electron
+# Instaladores gerados localmente
 /release
 
 # Documentos locais

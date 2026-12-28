@@ -595,13 +595,29 @@ export class GitActions {
       this.notifications.show('error', 'Este repositório não tem nenhum remote configurado.');
       return;
     }
+    if (status.upstream && !status.ahead && !status.behind) {
+      this.notifications.show('info', `${branch} já está igual a ${status.upstream}.`);
+      return;
+    }
     if (status.upstream && !status.ahead) {
-      this.notifications.show(
-        'info',
-        status.behind
-          ? `Nada para enviar: ${status.upstream} está ${status.behind} ${plural(status.behind, 'commit', 'commits')} à frente. Use Pull.`
-          : `${branch} já está igual a ${status.upstream}.`,
-      );
+      // A branch voltou para um commit mais antigo (reset): só um push forçado envia isso.
+      const commits = `${status.behind} ${plural(status.behind, 'commit', 'commits')}`;
+      const choice = await this.dialogs.choose({
+        title: `${branch} está atrás de ${status.upstream}`,
+        message: `${branch} não tem commits novos: ${status.upstream} tem ${commits} que ela não tem. Se você voltou a branch para um commit anterior de propósito, só um push forçado leva essa versão para o remoto.`,
+        options: [
+          {
+            id: 'pull',
+            label: 'Fazer pull',
+            description: `Traz os ${commits} do remoto para ${branch}, sem apagar nada.`,
+            recommended: true,
+          },
+          FORCE_PUSH_OPTION(status.upstream),
+        ],
+      });
+      if (choice === 'pull') await this.pullBranch(branch);
+      else if (choice === 'force' && (await this.confirmProtectedTarget(status)))
+        await this.pushNow(status, true);
       return;
     }
     if (!(await this.confirmProtectedTarget(status))) return;

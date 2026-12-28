@@ -51,7 +51,7 @@ export class GrafanaStore {
     try {
       this.config.set(await this.api.invoke('grafana:config'));
     } catch {
-      // Fora do Electron (interface no navegador): sem Grafana.
+      // Fora do app (interface no navegador): sem Grafana.
     }
   }
 

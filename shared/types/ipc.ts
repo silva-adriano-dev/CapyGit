@@ -56,7 +56,6 @@ interface RepoRequest {
 export interface IpcContract {
   'app:info': { request: void; response: AppInfo };
   /** Abre a outra versão do CapyGit, que passa a ser a padrão, e fecha esta. */
-  'app:switchVersion': { request: void; response: void };
   /** Preferências da interface, comuns às duas versões; `null` se ainda não há arquivo. */
   'prefs:load': { request: void; response: Record<string, string> | null };
   /** Grava uma preferência (`capygit.*`); `value: null` apaga. */
@@ -280,7 +279,6 @@ export interface CapyGitApi {
 
 const channels: Record<IpcChannel, true> = {
   'app:info': true,
-  'app:switchVersion': true,
   'prefs:load': true,
   'prefs:set': true,
   'update:state': true,

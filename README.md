@@ -1,20 +1,19 @@
 # CapyGit
 
-Cliente Git desktop (Electron + Angular) com gráfico de commits e integração com GitHub e GitLab.
+Cliente Git desktop (Tauri + Angular) com gráfico de commits e integração com GitHub e GitLab.
 
-> **Projeto com fins de estudo.** O CapyGit é desenvolvido para aprender e praticar Electron, Angular e o funcionamento interno do Git. Ele é gratuito, de código aberto (MIT) e sem fins comerciais.
+> **Projeto com fins de estudo.** O CapyGit é desenvolvido para aprender e praticar Rust, Angular e o funcionamento interno do Git. Ele é gratuito, de código aberto (MIT) e sem fins comerciais.
 
 ## Download
 
 Baixe a versão mais recente na página de [Releases](https://github.com/silva-adriano-dev/CapyGit/releases/latest):
 
-| Sistema                                          | Arquivo                                                |
-| ------------------------------------------------ | ------------------------------------------------------ |
-| Windows — instalador (Electron, Rust ou as duas) | `CapyGit-<versão>-windows-instalador.exe`              |
-| Windows — portátil (sem instalar)                | `CapyGit-<versão>-windows-portatil.exe`                |
-| Linux — Debian/Ubuntu/Pop!_OS                    | `CapyGit-<versão>-linux-amd64.deb`                     |
-| Linux — qualquer distribuição                    | `CapyGit-<versão>-linux-x86_64.AppImage`               |
-| Linux — versão Rust (mais leve)                  | `CapyGit-Rust-<versão>-linux-amd64.deb` ou `.AppImage` |
+| Sistema                           | Arquivo                                   |
+| --------------------------------- | ----------------------------------------- |
+| Windows — instalador              | `CapyGit-<versão>-windows-instalador.exe` |
+| Windows — portátil (sem instalar) | `CapyGit-<versão>-windows-portatil.exe`   |
+| Linux — Debian/Ubuntu/Pop!_OS     | `CapyGit-<versão>-linux-amd64.deb`        |
+| Linux — qualquer distribuição     | `CapyGit-<versão>-linux-x86_64.AppImage`  |
 
 É preciso ter o Git 2.30+ instalado.
 
@@ -29,53 +28,57 @@ A tag `vX.Y.Z` dispara o workflow [Release](.github/workflows/release.yml), que 
 
 ## Atualização automática
 
-O CapyGit instalado (instalador do Windows, AppImage ou `.deb`) procura versões novas nos releases do GitHub ao abrir e a cada 6 horas. A versão nova é baixada em segundo plano; um botão na barra de status reinicia o app já atualizado (ou ela é instalada ao fechar). Clicar na versão, no canto da barra de status, procura atualizações na hora. No Windows, as duas versões (Electron e Rust) se atualizam pelo mesmo instalador único, que no modo de atualização não pergunta nada e atualiza só as versões instaladas. A versão portátil do Windows e a versão Rust no Linux não se atualizam sozinhas.
+O CapyGit instalado (instalador do Windows, AppImage ou `.deb`) procura versões novas nos releases do GitHub ao abrir e a cada 6 horas. A versão nova é baixada em segundo plano e conferida pelo SHA-256 que o GitHub publica para o arquivo; um botão na barra de status reinicia o app já atualizado. No Windows e no AppImage ela também é instalada ao fechar o app; no `.deb`, só pelo botão, porque o sistema pede a senha de administrador. Clicar na versão, no canto da barra de status, procura atualizações na hora. A versão portátil do Windows não se atualiza sozinha.
 
-Para isso o release precisa dos arquivos `latest.yml` (aponta para o instalador único), `latest-linux.yml` e `*.blockmap`, que o workflow já publica junto com os instaladores.
+Até a 0.18 existia também uma versão Electron. Ela se atualiza pelos arquivos `latest.yml` e `latest-linux.yml` que o workflow publica: no Windows, o instalador tira a versão Electron (e a antiga "CapyGit Rust") e instala o CapyGit no lugar; no Linux, o AppImage é trocado pelo novo e o `.deb` novo substitui o pacote antigo. Repositórios, preferências e senhas continuam como estavam.
 
 ## Requisitos
 
 - Node.js 24+ e npm 11+
+- Rust (stable) e as [dependências do Tauri](https://v2.tauri.app/start/prerequisites/) do seu sistema
 - Git 2.30+ no PATH (o app detecta e avisa se faltar)
 
 ## Desenvolvimento
 
 ```bash
 npm install
-npm start          # ng serve + Electron apontando para http://localhost:4200
-npm run web        # só a interface no navegador (sem Electron; window.api usa um substituto)
+npm start          # compila a interface e abre o app (tauri dev)
+npm run web        # só a interface no navegador (window.api usa um substituto)
 ```
 
 ## Verificação
 
 ```bash
-npm run lint       # ESLint (src, electron, shared)
-npm test           # testes do Angular (Vitest) + testes do processo main
-npm run build      # build do Angular e compilação do Electron
-npm run electron:prod  # abre o app usando o build de produção
-npm run dist       # gera instaladores em release/ (AppImage/deb, NSIS, dmg)
+npm run lint       # ESLint (src, shared)
+npm test           # testes do Angular e de shared/ (Vitest)
+cargo test --manifest-path src-tauri/Cargo.toml   # testes do Rust (depois de npm run build)
+npm run build      # build da interface
+npm run dist       # gera os instaladores (deb/AppImage no Linux, NSIS no Windows)
 ```
 
 ## Estrutura
 
 ```
-electron/   processo main e preload (Node)
-  ipc/        handlers por domínio, registrados via handle() tipado
-  services/   Git, provedores, autenticação…
-  utils/      protocolo app://, verificação de origem
-shared/     tipos usados pelo main e pelo Angular (contrato IPC)
+src-tauri/  processo principal em Rust (Tauri)
+  src/ipc/    canais chamados pela interface, por domínio (git, integrações, sistema)
+  src/git/    chamadas ao git e leitura das saídas
+  src/net/    Jenkins, Grafana e o cofre de senhas do sistema
+  src/repo/   repositórios recentes, configurações por projeto, exportar/importar
+  src/bridge.js  define o window.api que o Angular usa
+shared/     tipos usados pelo Rust e pelo Angular (contrato IPC)
 src/app/
-  core/       acesso ao window.api, tema, informações do app
+  core/       acesso ao window.api, estado, tema, informações do app
   layout/     toolbar, painéis redimensionáveis, barra de status
-  features/   telas (boas-vindas; demais nas próximas fases)
+  features/   telas
+build/      instalador do Windows (NSIS)
 ```
 
 ## Segurança
 
-- `contextIsolation`, `sandbox` e sem `nodeIntegration`; o preload expõe só `window.api`.
-- O build é servido por `app://capygit/` com CSP restritiva, nunca por `file://`.
-- Todo handler IPC recusa chamadas que não venham da origem do app.
-- Comandos Git com argumentos em array, sem shell.
+- A interface só fala com o processo principal pelo `window.api`, com os canais de `shared/types/ipc.ts`.
+- Tudo que chega da interface é validado no Rust antes de virar argumento do Git ou de uma requisição.
+- Comandos Git com argumentos em lista, sem shell.
+- Token do Jenkins e senha do Grafana ficam só no cofre de senhas do sistema e nunca voltam para a interface.
 
 ## Code signing policy
 
@@ -110,7 +113,7 @@ Logins e senhas digitados no app são repassados só ao Git e não são gravados
 
 ## Progresso
 
-- [x] **Fase 0 — Fundação**: Angular + Electron, preload com `contextBridge`, tipos compartilhados,
+- [x] **Fase 0 — Fundação**: Angular + Tauri, `window.api` com tipos compartilhados,
       layout com painéis redimensionáveis, tema claro/escuro, detecção do Git, ESLint/Prettier e CI.
 - [ ] Fase 1 — Leitura do repositório
 - [ ] Fase 2 — Gráfico de commits

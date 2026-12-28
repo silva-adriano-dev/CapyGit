@@ -113,7 +113,7 @@ export class JenkinsStore {
     try {
       this.config.set(await this.api.invoke('jenkins:config'));
     } catch {
-      // Fora do Electron (interface no navegador): sem Jenkins.
+      // Fora do app (interface no navegador): sem Jenkins.
     }
   }
 

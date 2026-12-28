@@ -9,7 +9,7 @@ const SEEN_VERSION_KEY = 'capygit.versaoVista';
 
 /**
  * Mostra a janela de novidades uma vez por versão: na primeira instalação e depois de cada
- * atualização. Fora do Electron (interface no navegador) não há versão instalada para comparar.
+ * atualização. Fora do app (interface no navegador) não há versão instalada para comparar.
  */
 @Injectable({ providedIn: 'root' })
 export class WhatsNewService {

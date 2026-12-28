@@ -2,8 +2,8 @@ import type { CapyGitApi } from '../../../../shared/types';
 
 /**
  * Preferências da interface (`capygit.*`). Ficam no `localStorage`, para leitura imediata, e
- * também num arquivo comum às versões Electron e Rust: trocar de versão mantém abas, tema e
- * painéis como estavam.
+ * também no arquivo `preferencias.json` da pasta de configuração do CapyGit, que vale mais que o
+ * `localStorage` ao abrir: abas, tema e painéis sobrevivem a reinstalar o app.
  */
 const PREFIX = 'capygit.';
 /** Arrastar um painel grava muitas vezes seguidas: só a última vai para o arquivo. */

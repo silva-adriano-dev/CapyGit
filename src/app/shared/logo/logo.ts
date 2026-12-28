@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, input } from '@angular/core';
 
-/** Ícone do CapyGit (o mesmo dos instaladores, em `build/icon.png`). */
+/** Ícone do CapyGit (o mesmo dos instaladores, em `src-tauri/icons/`). */
 @Component({
   selector: 'app-logo',
   changeDetection: ChangeDetectionStrategy.OnPush,

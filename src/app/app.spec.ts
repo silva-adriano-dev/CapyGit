@@ -103,30 +103,6 @@ describe('App', () => {
     expect(screen.querySelector('app-status-bar')?.textContent).toContain('Git 2.43.0');
   });
 
-  it('com a outra versão instalada, oferece trocar para ela', async () => {
-    const { fixture, screen, fake } = await render({
-      'app:info': () => ({ ...BASE, alternate: { variant: 'rust', name: 'CapyGit Rust' } }),
-      'app:switchVersion': () => undefined,
-    });
-    const button = [...screen.querySelectorAll<HTMLButtonElement>('app-status-bar button')].find(
-      (item) => item.textContent?.includes('Usar a versão Rust'),
-    );
-
-    expect(button?.title).toContain('Abre o CapyGit Rust e fecha este');
-    button?.click();
-    // Espera a chamada terminar antes de o teste acabar (em máquina lenta ela demora mais).
-    await vi.waitFor(() =>
-      expect(fake.calls.some((call) => call.channel === 'app:switchVersion')).toBe(true),
-    );
-    await new Promise((resolve) => setTimeout(resolve));
-    await fixture.whenStable();
-  });
-
-  it('sem a outra versão, não mostra a troca', async () => {
-    const { screen } = await render({ 'app:info': () => BASE });
-    expect(screen.querySelector('app-status-bar')?.textContent).not.toContain('Usar a versão');
-  });
-
   it('avisa e bloqueia as ações quando o Git não está instalado', async () => {
     const { screen } = await render({ 'app:info': () => BASE });
 

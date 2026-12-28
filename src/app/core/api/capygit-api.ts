@@ -3,7 +3,7 @@ import type { AppInfo, CapyGitApi, IpcChannel } from '../../../../shared/types';
 
 declare global {
   interface Window {
-    /** Exposto pelo preload do Electron; ausente quando a interface roda num navegador comum. */
+    /** Injetado pelo app (src-tauri/src/bridge.js); ausente quando a interface roda num navegador comum. */
     readonly api?: CapyGitApi;
   }
 }
@@ -20,7 +20,7 @@ const BROWSER_RESPONSES: Partial<Record<IpcChannel, unknown>> = {
   'repo:recent': [],
 };
 
-/** Permite abrir a interface com `ng serve` num navegador, sem Electron, para trabalhar no layout. */
+/** Permite abrir a interface com `ng serve` num navegador, fora do app, para trabalhar no layout. */
 export const browserFallbackApi: CapyGitApi = {
   invoke: (async (channel: IpcChannel) => {
     if (channel in BROWSER_RESPONSES) return BROWSER_RESPONSES[channel];
@@ -34,8 +34,7 @@ export const CAPYGIT_API = new InjectionToken<CapyGitApi>('CAPYGIT_API', {
   factory: () => window.api ?? browserFallbackApi,
 });
 
-/** Tira o prefixo que o Electron põe nos erros de `ipcRenderer.invoke`. */
+/** Texto de um erro vindo do app (os do Rust já chegam como `Error` com a mensagem pronta). */
 export function errorMessage(error: unknown): string {
-  const message = error instanceof Error ? error.message : String(error);
-  return message.replace(/^Error invoking remote method '[^']+': (\w*Error: )?/, '');
+  return error instanceof Error ? error.message : String(error);
 }
