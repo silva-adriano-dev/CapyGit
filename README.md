@@ -4,6 +4,18 @@ Cliente Git desktop (Tauri + Angular) com gráfico de commits e integração com
 
 > **Projeto com fins de estudo.** O CapyGit é desenvolvido para aprender e praticar Rust, Angular e o funcionamento interno do Git. Ele é gratuito, de código aberto (MIT) e sem fins comerciais.
 
+![Gráfico de commits com branches, tags e alterações não commitadas](docs/prints/grafico-escuro.png)
+
+| Detalhes do commit                            | Diff de um arquivo                          |
+| --------------------------------------------- | ------------------------------------------- |
+| ![Detalhes do commit](docs/prints/commit.png) | ![Diff de um arquivo](docs/prints/diff.png) |
+
+| Tema claro                                   | Tela inicial                            |
+| -------------------------------------------- | --------------------------------------- |
+| ![Tema claro](docs/prints/grafico-claro.png) | ![Tela inicial](docs/prints/inicio.png) |
+
+_Prints feitos com um repositório de demonstração._
+
 ## Download
 
 Baixe a versão mais recente na página de [Releases](https://github.com/silva-adriano-dev/CapyGit/releases/latest):

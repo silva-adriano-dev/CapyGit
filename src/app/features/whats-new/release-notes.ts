@@ -6,6 +6,10 @@ export interface ReleaseNotes {
 
 export const RELEASE_NOTES: readonly ReleaseNotes[] = [
   {
+    version: '0.19.1',
+    changes: ['A página do projeto no GitHub ganhou prints das telas do CapyGit.'],
+  },
+  {
     version: '0.19.0',
     changes: [
       'O CapyGit agora tem uma versão só: a que era a "CapyGit Rust" passa a se chamar CapyGit, e a versão Electron deixa de existir. Quem usava a Electron recebe o CapyGit novo pela atualização automática, com os repositórios, as preferências e as senhas como estavam.',
