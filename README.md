@@ -124,12 +124,18 @@ Todos os membros usam autenticação em dois fatores no GitHub e no SignPath.
 
 ### Privacidade
 
-O CapyGit não coleta dados nem envia telemetria. Ele só se conecta a outros sistemas nestes casos:
+O CapyGit não coleta dados nem envia telemetria, e não tem servidor próprio. Ele só se conecta a outros sistemas nestes casos:
 
 - **Comandos do Git pedidos por você** (clone, fetch, pull, push), para os remotos que você configurou, com as credenciais que você digitar.
-- **Busca de atualizações**: a versão instalada consulta os [releases deste repositório no GitHub](https://github.com/silva-adriano-dev/CapyGit/releases) ao abrir e a cada 6 horas, e baixa a versão nova quando existe. Esse acesso segue a [política de privacidade do GitHub](https://docs.github.com/pt/site-policy/privacy-policies/github-general-privacy-statement).
+- **Jenkins e Grafana**, só se você configurar: o app acessa apenas os endereços que você informou, com o usuário e o token ou senha que você deu, para listar jobs, builds, logs e painéis. Nada disso é repassado a outro servidor.
+- **Bitwarden**, só se você escolher um item do cofre como origem da senha do Jenkins ou do Grafana: o CapyGit usa a CLI `bw` instalada no seu computador, que sincroniza com o servidor do Bitwarden da sua conta. A senha mestra é usada só para desbloquear o cofre e não é gravada.
+- **Busca de atualizações**: a versão baixada do GitHub consulta os [releases deste repositório](https://github.com/silva-adriano-dev/CapyGit/releases) ao abrir e a cada 6 horas, e baixa a versão nova só quando você manda. Esse acesso segue a [política de privacidade do GitHub](https://docs.github.com/pt/site-policy/privacy-policies/github-general-privacy-statement). A versão da Microsoft Store não faz essa consulta; as atualizações chegam pela loja.
 
-Logins e senhas digitados no app são repassados só ao Git e não são gravados pelo CapyGit.
+O que fica gravado no seu computador:
+
+- **Configurações** (repositórios recentes, preferências e os endereços e usuários do Jenkins e do Grafana) em arquivos na pasta de configuração do sistema.
+- **Token ou senha do Jenkins e do Grafana** no cofre de senhas do sistema operacional (Gerenciador de Credenciais do Windows ou o chaveiro do Linux), nunca em arquivo de texto. Quando a origem é o Bitwarden, o CapyGit guarda só qual item do cofre usar, e não a senha.
+- Logins e senhas que o Git pede durante um comando são repassados só ao Git e não são gravados pelo CapyGit.
 
 ## Progresso
 
