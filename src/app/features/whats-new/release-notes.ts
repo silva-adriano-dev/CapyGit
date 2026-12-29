@@ -6,6 +6,12 @@ export interface ReleaseNotes {
 
 export const RELEASE_NOTES: readonly ReleaseNotes[] = [
   {
+    version: '1.0.0',
+    changes: [
+      'CapyGit 1.0: primeira versão também para a Microsoft Store, onde as atualizações chegam pela própria loja.',
+    ],
+  },
+  {
     version: '0.20.0',
     changes: [
       'Jenkins e Grafana: a senha ou o token pode vir de um item do Bitwarden. Você escolhe o item em Configurar e o CapyGit guarda só qual item é, nunca a senha.',

@@ -136,6 +136,11 @@ jobs:
             exit 0
           }
           $v = "$env:GITHUB_REF_NAME".TrimStart('v')
+          # A loja não aceita versão começando em 0, e o quarto número fica 0 (é dela).
+          if ($v.StartsWith('0.')) {
+            Write-Output "::error::A Microsoft Store não aceita versão começando em 0 ($v)."
+            exit 1
+          }
           npx tauri build --no-bundle --features loja
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $pacote = "msix"

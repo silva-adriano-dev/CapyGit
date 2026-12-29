@@ -50,7 +50,7 @@ A versão da loja é o mesmo app compilado com `--features loja`, que desliga a 
 
 1. No Partner Center, reserve o nome do app e copie os dados de "Identidade do produto".
 2. No GitHub, em Settings → Secrets and variables → Actions, crie (como variable ou secret) `MSIX_IDENTITY_NAME` (Package/Identity/Name), `MSIX_PUBLISHER` (Package/Identity/Publisher, o `CN=...`) e `MSIX_PUBLISHER_NAME` (Package/Properties/PublisherDisplayName).
-3. Na próxima tag, o workflow gera `CapyGit-X.Y.Z-microsoft-store.msix` no artefato `microsoft-store` da execução (fora da release pública). Envie esse arquivo no Partner Center.
+3. Na próxima tag, o workflow gera `CapyGit-X.Y.Z-microsoft-store.msix` no artefato `microsoft-store` da execução (fora da release pública). Envie esse arquivo no Partner Center. A versão do pacote é a do app com `.0` no fim (1.0.0 vira 1.0.0.0); a loja não aceita versão começando em 0.
 
 ## Requisitos
 
