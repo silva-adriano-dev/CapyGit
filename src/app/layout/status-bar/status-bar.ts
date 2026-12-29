@@ -99,21 +99,21 @@ const GIT_STATUS_LABEL: Readonly<Record<GitAvailability, string>> = {
         }
       </span>
     }
-    @if (updates.ready(); as version) {
-      <button
-        type="button"
-        class="status-bar__update status-bar__update--ready"
-        title="Fecha o CapyGit, instala a versão nova e abre de novo"
-        (click)="updates.install()"
-      >
-        <app-icon name="refresh" [size]="12" /> Reiniciar e atualizar para {{ version }}
-      </button>
-    } @else if (downloading(); as downloading) {
+    @if (downloading(); as downloading) {
       <span class="status-bar__item">
         <app-icon name="download" [size]="12" /> Baixando {{ downloading.version }}
         <span class="status-bar__bar"><span [style.width.%]="downloading.percent"></span></span>
         {{ downloading.percent }}%
       </span>
+    } @else if (updates.available(); as available) {
+      <button
+        type="button"
+        class="status-bar__update status-bar__update--ready"
+        [title]="'CapyGit ' + available.version + ': clique para ver o que tem nela e instalar'"
+        (click)="updates.showAvailable()"
+      >
+        <app-icon name="download" [size]="12" /> Atualização disponível
+      </button>
     }
     @if (appInfo.info(); as info) {
       <button

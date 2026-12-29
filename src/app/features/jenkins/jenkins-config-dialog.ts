@@ -1,12 +1,15 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { DialogRef } from '@angular/cdk/dialog';
 import type { JenkinsConfigInput, JenkinsTestResult } from '../../../../shared/types';
+import type { BitwardenItemRef, SecretSource } from '../../../../shared/types';
 import { CAPYGIT_API, errorMessage } from '../../core/api/capygit-api';
+import { BitwardenPicker } from '../../shared/bitwarden-picker/bitwarden-picker';
 import { JenkinsStore } from './jenkins.store';
 
 /** Endereço, usuário e API token do Jenkins, com teste de conexão antes de salvar. */
 @Component({
   selector: 'app-jenkins-config-dialog',
+  imports: [BitwardenPicker],
   styles: `
     .hint {
       margin: 0;
@@ -32,6 +35,19 @@ import { JenkinsStore } from './jenkins.store';
       background: var(--capy-danger-soft);
     }
 
+    .sources {
+      display: flex;
+      gap: 16px;
+      font-size: 12px;
+    }
+
+    .sources label {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+      cursor: pointer;
+    }
+
     .dialog__actions .test {
       margin-right: auto;
     }
@@ -45,7 +61,7 @@ import { JenkinsStore } from './jenkins.store';
           class="field__input mono"
           placeholder="https://jenkins.suaempresa.com.br"
           [value]="url()"
-          (input)="url.set($any($event.target).value); result.set(null)"
+          (input)="onUrl($any($event.target).value)"
           cdkFocusInitial
         />
       </label>
@@ -58,21 +74,52 @@ import { JenkinsStore } from './jenkins.store';
           (input)="user.set($any($event.target).value); result.set(null)"
         />
       </label>
-      <label class="field">
-        <span class="field__label">API token</span>
-        <input
-          class="field__input mono"
-          type="password"
-          autocomplete="off"
-          [placeholder]="hasToken ? '•••••••• (salvo; deixe vazio para manter)' : ''"
-          [value]="token()"
-          (input)="token.set($any($event.target).value); result.set(null)"
+      <div class="field">
+        <span class="field__label">De onde vem o token</span>
+        <div class="sources" role="radiogroup" aria-label="De onde vem o token">
+          <label>
+            <input
+              type="radio"
+              name="source"
+              [checked]="source() === 'keyring'"
+              (change)="setSource('keyring')"
+            />
+            Digitar aqui
+          </label>
+          <label>
+            <input
+              type="radio"
+              name="source"
+              [checked]="source() === 'bitwarden'"
+              (change)="setSource('bitwarden')"
+            />
+            Item do Bitwarden
+          </label>
+        </div>
+      </div>
+      @if (source() === 'keyring') {
+        <label class="field">
+          <span class="field__label">API token</span>
+          <input
+            class="field__input mono"
+            type="password"
+            autocomplete="off"
+            [placeholder]="hasToken ? '•••••••• (salvo; deixe vazio para manter)' : ''"
+            [value]="token()"
+            (input)="token.set($any($event.target).value); result.set(null)"
+          />
+        </label>
+        <p class="hint">
+          Gere o token no Jenkins em: seu nome (canto superior direito) → Configure → API Token →
+          Add new Token. Ele fica guardado cifrado no cofre de senhas do sistema.
+        </p>
+      } @else {
+        <app-bitwarden-picker
+          [url]="url()"
+          [selected]="bitwardenItem()"
+          (selectedChange)="bitwardenItem.set($event); result.set(null)"
         />
-      </label>
-      <p class="hint">
-        Gere o token no Jenkins em: seu nome (canto superior direito) → Configure → API Token → Add
-        new Token. Ele fica guardado cifrado no cofre de senhas do sistema.
-      </p>
+      }
       @if (result(); as result) {
         <p class="result" [class.result--ok]="result.ok" [class.result--error]="!result.ok">
           {{ result.message }}
@@ -96,19 +143,46 @@ export class JenkinsConfigDialog {
   private readonly jenkins = inject(JenkinsStore);
 
   private readonly current = this.jenkins.config();
-  protected readonly hasToken = this.current?.hasToken ?? false;
+  /** Segredo já guardado no cofre do sistema (com Bitwarden, a senha vem do item). */
+  protected readonly hasToken =
+    (this.current?.hasToken ?? false) && this.current?.source !== 'bitwarden';
+  protected readonly source = signal<SecretSource>(this.current?.source ?? 'keyring');
+  protected readonly bitwardenItem = signal<BitwardenItemRef | null>(
+    this.current?.bitwardenItem ?? null,
+  );
   protected readonly url = signal(this.current?.url ?? '');
   protected readonly user = signal(this.current?.user ?? '');
   protected readonly token = signal('');
   protected readonly result = signal<JenkinsTestResult | null>(null);
   protected readonly busy = signal<'test' | 'save' | null>(null);
   protected readonly filled = computed(
-    () => !!this.url().trim() && !!this.user().trim() && (this.hasToken || !!this.token().trim()),
+    () =>
+      !!this.url().trim() &&
+      !!this.user().trim() &&
+      (this.source() === 'bitwarden'
+        ? !!this.bitwardenItem()
+        : this.hasToken || !!this.token().trim()),
   );
 
+  protected onUrl(value: string): void {
+    this.url.set(value);
+    this.result.set(null);
+    // Outro servidor: o item escolhido era deste, então o vínculo é desfeito.
+    if (this.source() === 'bitwarden') this.bitwardenItem.set(null);
+  }
+
+  protected setSource(source: SecretSource): void {
+    this.source.set(source);
+    this.result.set(null);
+  }
+
   private input(): JenkinsConfigInput {
+    const item = this.bitwardenItem();
+    if (this.source() === 'bitwarden' && item) {
+      return { url: this.url(), user: this.user(), source: 'bitwarden', bitwardenItem: item.id };
+    }
     const token = this.token().trim();
-    return { url: this.url(), user: this.user(), ...(token ? { token } : {}) };
+    return { url: this.url(), user: this.user(), source: 'keyring', ...(token ? { token } : {}) };
   }
 
   protected async test(): Promise<void> {

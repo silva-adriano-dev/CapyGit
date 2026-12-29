@@ -25,6 +25,7 @@ pub struct State {
     pub askpass: Arc<Broker>,
     pub jenkins: Jenkins,
     pub grafana: Grafana,
+    pub bitwarden: Arc<crate::net::bitwarden::Bitwarden>,
     pub terminals: Arc<Terminals>,
     pub preferences: crate::preferences::Preferences,
     pub updates: Arc<crate::update::Updater>,

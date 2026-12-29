@@ -1,6 +1,6 @@
 //! Consulta o Jenkins pela API REST com usuário e API token, como o `jenkins-service.ts`.
 
-use super::credentials::{CredentialStore, Credentials};
+use super::credentials::{CredentialStore, Credentials, SecretSource};
 use super::http::Client;
 use super::jenkins_parse::{self as parse, MatchedJob};
 use crate::repo::settings::SavedJob;
@@ -44,25 +44,36 @@ impl Jenkins {
         url: &str,
         user: &str,
         token: Option<&str>,
-    ) -> Result<Credentials, String> {
+        bitwarden_item: Option<&str>,
+    ) -> Result<(Credentials, SecretSource), String> {
         self.config
-            .resolve(url, user, token, ("Jenkins", "o API token"))
+            .resolve(url, user, token, bitwarden_item, ("Jenkins", "o API token"))
     }
 
     pub fn view(&self) -> Value {
         let (url, user, has_token) = self.config.view();
-        json!({ "url": url, "user": user, "hasToken": has_token })
+        let mut view = json!({ "url": url, "user": user, "hasToken": has_token });
+        crate::net::merge(&mut view, self.config.source_view());
+        view
     }
 
-    pub fn test(&self, url: &str, user: &str, token: Option<&str>) -> Value {
-        let result = self.resolve(url, user, token).and_then(|credentials| {
-            let root = self.get(&credentials, "api/json?tree=jobs[name]")?;
-            let count = root["jobs"].as_array().map(Vec::len).unwrap_or(0);
-            Ok(format!(
-                "Conectado. {count} {} na raiz.",
-                if count == 1 { "item" } else { "itens" }
-            ))
-        });
+    pub fn test(
+        &self,
+        url: &str,
+        user: &str,
+        token: Option<&str>,
+        bitwarden_item: Option<&str>,
+    ) -> Value {
+        let result = self
+            .resolve(url, user, token, bitwarden_item)
+            .and_then(|(credentials, _)| {
+                let root = self.get(&credentials, "api/json?tree=jobs[name]")?;
+                let count = root["jobs"].as_array().map(Vec::len).unwrap_or(0);
+                Ok(format!(
+                    "Conectado. {count} {} na raiz.",
+                    if count == 1 { "item" } else { "itens" }
+                ))
+            });
         match result {
             Ok(message) => json!({ "ok": true, "message": message }),
             Err(message) => json!({ "ok": false, "message": message }),
@@ -79,6 +90,9 @@ impl Jenkins {
         ignored: &[String],
     ) -> (Value, Vec<MatchedJob>) {
         let Some(credentials) = self.config.credentials() else {
+            if let Some(message) = self.config.unavailable() {
+                return (json!({ "kind": "unreachable", "message": message }), vec![]);
+            }
             return (json!({ "kind": "unconfigured" }), vec![]);
         };
         let root = match self.get(
@@ -160,8 +174,7 @@ impl Jenkins {
     pub fn validate_new_job(&self, input: &str, saved: &[SavedJob]) -> Result<String, String> {
         let credentials = self
             .config
-            .credentials()
-            .ok_or("Configure o Jenkins antes de adicionar jobs.")?;
+            .require("Configure o Jenkins antes de adicionar jobs.")?;
         let path = parse::job_path_from_input(input);
         if path.is_empty() {
             return Err("Informe o nome do job como aparece no Jenkins.".into());
@@ -184,16 +197,18 @@ impl Jenkins {
 
     /// Jobs gravados, sem consultar o Jenkins: dão as abas por branch ao abrir o repositório.
     pub fn saved_jobs(&self, saved: &[SavedJob]) -> Value {
-        let Some(credentials) = self.config.credentials() else {
+        // Só precisa do endereço: com o Bitwarden trancado, as abas aparecem do mesmo jeito.
+        let (base, _, configured) = self.config.view();
+        if base.is_empty() || !configured {
             return Value::Null;
-        };
+        }
         Value::Array(
             saved
                 .iter()
                 .map(|job| {
                     let path: Vec<String> = job.job.split('/').map(str::to_string).collect();
                     json!({
-                        "name": job.job, "url": job_url(&credentials.url, &path), "branch": job.branch,
+                        "name": job.job, "url": job_url(&base, &path), "branch": job.branch,
                         "origin": job.origin, "missing": false, "visible": job.visible, "lastBuild": null,
                     })
                 })
@@ -239,10 +254,7 @@ impl Jenkins {
     }
 
     fn require_jenkins_url(&self, url: &str) -> Result<Credentials, String> {
-        let credentials = self
-            .config
-            .credentials()
-            .ok_or("Configure o Jenkins primeiro.")?;
+        let credentials = self.config.require("Configure o Jenkins primeiro.")?;
         if !url.starts_with(&credentials.url) {
             return Err("Endereço fora do Jenkins configurado.".into());
         }

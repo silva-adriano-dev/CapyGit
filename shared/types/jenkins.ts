@@ -1,12 +1,14 @@
+import type { SecretSourceInput, SecretSourceView } from './bitwarden';
+
 /** Conexão com o Jenkins como a interface a vê: o token nunca volta para o renderer. */
-export interface JenkinsConfigView {
+export interface JenkinsConfigView extends SecretSourceView {
   readonly url: string;
   readonly user: string;
   readonly hasToken: boolean;
 }
 
 /** O que a interface envia para salvar ou testar; sem `token`, mantém o já salvo. */
-export interface JenkinsConfigInput {
+export interface JenkinsConfigInput extends SecretSourceInput {
   readonly url: string;
   readonly user: string;
   readonly token?: string;

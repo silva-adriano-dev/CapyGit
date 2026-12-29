@@ -124,6 +124,7 @@ pub fn run() {
                 Err(error) => eprintln!("askpass indisponível: {error}"),
             }
 
+            let bitwarden = Arc::new(net::bitwarden::Bitwarden::new());
             app.manage(ipc::State {
                 registry,
                 recent,
@@ -132,11 +133,14 @@ pub fn run() {
                 jenkins: Jenkins::new(CredentialStore::new(
                     shared_file(&shared, &data_dir, "jenkins.json"),
                     "jenkins",
+                    Arc::clone(&bitwarden),
                 )),
                 grafana: Grafana::new(CredentialStore::new(
                     shared_file(&shared, &data_dir, "grafana.json"),
                     "grafana",
+                    Arc::clone(&bitwarden),
                 )),
+                bitwarden,
                 terminals: Arc::new(terminal::Terminals::new()),
                 preferences: preferences::Preferences::new(shared.join("preferencias.json")),
                 updates: {
@@ -166,8 +170,6 @@ pub fn run() {
         if let RunEvent::Exit = event {
             let state = app.state::<ipc::State>();
             state.terminals.kill_all();
-            // Atualização baixada e não instalada: instala em silêncio ao fechar.
-            state.updates.install(true);
         }
     });
 }

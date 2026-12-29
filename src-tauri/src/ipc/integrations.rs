@@ -14,21 +14,43 @@ use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_opener::OpenerExt;
 
 /// Endereço, usuário e segredo do formulário (segredo vazio = manter o salvo).
+struct ConfigInput {
+    url: String,
+    user: String,
+    secret: Option<String>,
+    /// Com `source: "bitwarden"`, o item do cofre de onde vem a senha.
+    bitwarden_item: Option<String>,
+}
+
 fn config_input(
     ctx: &Ctx,
     what: &str,
     secret_key: &str,
     secret_label: &str,
-) -> Result<(String, String, Option<String>), String> {
+) -> Result<ConfigInput, String> {
     let url = v::text(ctx.field("url"), &format!("endereço do {what}"), false)?;
     let user = v::text(ctx.field("user"), "usuário", true)?;
+    let bitwarden_item = match ctx.field("source").and_then(Value::as_str) {
+        Some("bitwarden") => Some(v::text(
+            ctx.field("bitwardenItem"),
+            "item do Bitwarden",
+            false,
+        )?),
+        None | Some("keyring") => None,
+        Some(_) => return Err("Origem da senha inválida".into()),
+    };
     let secret = match ctx.field(secret_key).and_then(Value::as_str) {
-        Some(secret) if !secret.trim().is_empty() => {
+        Some(secret) if !secret.trim().is_empty() && bitwarden_item.is_none() => {
             Some(v::text(ctx.field(secret_key), secret_label, false)?)
         }
         _ => None,
     };
-    Ok((url, user, secret))
+    Ok(ConfigInput {
+        url,
+        user,
+        secret,
+        bitwarden_item,
+    })
 }
 
 fn open_external(ctx: &Ctx, url: &str) -> Reply {
@@ -93,15 +115,24 @@ pub fn handle(ctx: &Ctx, channel: &str) -> Option<Reply> {
     Some(match channel {
         "jenkins:config" => Ok(jenkins.view()),
         "jenkins:saveConfig" => (|| {
-            let (url, user, token) = config_input(ctx, "Jenkins", "token", "API token")?;
-            jenkins
-                .config
-                .save(&jenkins.resolve(&url, &user, token.as_deref())?)?;
+            let input = config_input(ctx, "Jenkins", "token", "API token")?;
+            let (credentials, source) = jenkins.resolve(
+                &input.url,
+                &input.user,
+                input.secret.as_deref(),
+                input.bitwarden_item.as_deref(),
+            )?;
+            jenkins.config.save(&credentials, &source)?;
             Ok(jenkins.view())
         })(),
         "jenkins:test" => (|| {
-            let (url, user, token) = config_input(ctx, "Jenkins", "token", "API token")?;
-            Ok(jenkins.test(&url, &user, token.as_deref()))
+            let input = config_input(ctx, "Jenkins", "token", "API token")?;
+            Ok(jenkins.test(
+                &input.url,
+                &input.user,
+                input.secret.as_deref(),
+                input.bitwarden_item.as_deref(),
+            ))
         })(),
         "jenkins:status" => (|| {
             let root = ctx.repo()?;
@@ -216,15 +247,39 @@ pub fn handle(ctx: &Ctx, channel: &str) -> Option<Reply> {
 
         "grafana:config" => Ok(grafana.view()),
         "grafana:saveConfig" => (|| {
-            let (url, user, password) = config_input(ctx, "Grafana", "password", "senha")?;
-            grafana
-                .config
-                .save(&grafana.resolve(&url, &user, password.as_deref())?)?;
+            let input = config_input(ctx, "Grafana", "password", "senha")?;
+            let (credentials, source) = grafana.resolve(
+                &input.url,
+                &input.user,
+                input.secret.as_deref(),
+                input.bitwarden_item.as_deref(),
+            )?;
+            grafana.config.save(&credentials, &source)?;
             Ok(grafana.view())
         })(),
         "grafana:test" => (|| {
-            let (url, user, password) = config_input(ctx, "Grafana", "password", "senha")?;
-            Ok(grafana.test(&url, &user, password.as_deref()))
+            let input = config_input(ctx, "Grafana", "password", "senha")?;
+            Ok(grafana.test(
+                &input.url,
+                &input.user,
+                input.secret.as_deref(),
+                input.bitwarden_item.as_deref(),
+            ))
+        })(),
+
+        // Bitwarden: origem opcional da senha do Jenkins e do Grafana. Nada daqui devolve senha.
+        "bitwarden:status" => Ok(ctx.state.bitwarden.status()),
+        "bitwarden:unlock" => (|| {
+            let password = f("password").and_then(Value::as_str).unwrap_or("");
+            ctx.state.bitwarden.unlock(password)
+        })(),
+        "bitwarden:search" => (|| {
+            let text = f("query").and_then(Value::as_str).unwrap_or("");
+            let url = f("url").and_then(Value::as_str).unwrap_or("");
+            if text.len() > 200 || url.len() > 2000 {
+                return Err("Busca longa demais".to_string());
+            }
+            ctx.state.bitwarden.search(text, url)
         })(),
         "grafana:services" => (|| {
             let root = ctx.repo()?;

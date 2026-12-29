@@ -9,6 +9,10 @@ publish = false
 name = "capygit_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
+[features]
+# Versão da Microsoft Store: sem a atualização pelo GitHub (a loja atualiza).
+loja = []
+
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 

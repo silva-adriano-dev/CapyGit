@@ -1,6 +1,6 @@
 //! Consulta o Grafana (logs do Loki) com usuário e senha, como o `grafana-service.ts`.
 
-use super::credentials::{CredentialStore, Credentials};
+use super::credentials::{CredentialStore, Credentials, SecretSource};
 use super::grafana_match as m;
 use super::http::Client;
 use crate::git::runner::now_ms;
@@ -61,22 +61,33 @@ impl Grafana {
         url: &str,
         user: &str,
         password: Option<&str>,
-    ) -> Result<Credentials, String> {
+        bitwarden_item: Option<&str>,
+    ) -> Result<(Credentials, SecretSource), String> {
         self.config
-            .resolve(url, user, password, ("Grafana", "a senha"))
+            .resolve(url, user, password, bitwarden_item, ("Grafana", "a senha"))
     }
 
     pub fn view(&self) -> Value {
         let (url, user, has_password) = self.config.view();
-        json!({ "url": url, "user": user, "hasPassword": has_password })
+        let mut view = json!({ "url": url, "user": user, "hasPassword": has_password });
+        crate::net::merge(&mut view, self.config.source_view());
+        view
     }
 
+    /// Tem endereço, usuário e de onde vem a senha (mesmo que o Bitwarden esteja trancado agora).
     pub fn is_configured(&self) -> bool {
-        self.config.credentials().is_some()
+        let (url, user, configured) = self.config.view();
+        !url.is_empty() && !user.is_empty() && configured
     }
 
-    pub fn test(&self, url: &str, user: &str, password: Option<&str>) -> Value {
-        let result = self.resolve(url, user, password).and_then(|credentials| {
+    pub fn test(
+        &self,
+        url: &str,
+        user: &str,
+        password: Option<&str>,
+        bitwarden_item: Option<&str>,
+    ) -> Value {
+        let result = self.resolve(url, user, password, bitwarden_item).and_then(|(credentials, _)| {
             let me = self.get(&credentials, "api/user")?;
             let sources = self.loki_sources(&credentials)?;
             let who = me["login"].as_str().unwrap_or(&credentials.user).to_string();
@@ -265,8 +276,7 @@ impl Grafana {
 
     fn require(&self) -> Result<Credentials, String> {
         self.config
-            .credentials()
-            .ok_or_else(|| "Configure o Grafana antes de ver os logs.".to_string())
+            .require("Configure o Grafana antes de ver os logs.")
     }
 
     /// Início e fim (em nanossegundos) da janela onde procurar rótulos.

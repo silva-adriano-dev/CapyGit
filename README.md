@@ -40,9 +40,17 @@ A tag `vX.Y.Z` dispara o workflow [Release](.github/workflows/release.yml), que 
 
 ## Atualização automática
 
-O CapyGit instalado (instalador do Windows, AppImage ou `.deb`) procura versões novas nos releases do GitHub ao abrir e a cada 6 horas. A versão nova é baixada em segundo plano e conferida pelo SHA-256 que o GitHub publica para o arquivo; um botão na barra de status reinicia o app já atualizado. No Windows e no AppImage ela também é instalada ao fechar o app; no `.deb`, só pelo botão, porque o sistema pede a senha de administrador. Clicar na versão, no canto da barra de status, procura atualizações na hora. A versão portátil do Windows não se atualiza sozinha.
+O CapyGit instalado (instalador do Windows, AppImage ou `.deb`) procura versões novas nos releases do GitHub ao abrir e a cada 6 horas. Quando acha, só avisa na barra de status; ao clicar no aviso, mostra a versão e o que tem nela, e baixa e instala só se você mandar. O arquivo baixado é conferido pelo SHA-256 que o GitHub publica para ele. No `.deb`, o sistema pede a senha de administrador. Clicar na versão, no canto da barra de status, procura atualizações na hora. A versão portátil do Windows não se atualiza sozinha.
 
 Até a 0.18 existia também uma versão Electron. Ela se atualiza pelos arquivos `latest.yml` e `latest-linux.yml` que o workflow publica: no Windows, o instalador tira a versão Electron (e a antiga "CapyGit Rust") e instala o CapyGit no lugar; no Linux, o AppImage é trocado pelo novo e o `.deb` novo substitui o pacote antigo. Repositórios, preferências e senhas continuam como estavam.
+
+## Microsoft Store
+
+A versão da loja é o mesmo app compilado com `--features loja`, que desliga a atualização pelo GitHub (a loja cuida disso), empacotada em MSIX a partir de [build/msix](build/msix). A loja assina o pacote, então não é preciso certificado. Para gerar:
+
+1. No Partner Center, reserve o nome do app e copie os dados de "Identidade do produto".
+2. No GitHub, em Settings → Secrets and variables → Actions, crie (como variable ou secret) `MSIX_IDENTITY_NAME` (Package/Identity/Name), `MSIX_PUBLISHER` (Package/Identity/Publisher, o `CN=...`) e `MSIX_PUBLISHER_NAME` (Package/Properties/PublisherDisplayName).
+3. Na próxima tag, o workflow gera `CapyGit-X.Y.Z-microsoft-store.msix` no artefato `microsoft-store` da execução (fora da release pública). Envie esse arquivo no Partner Center.
 
 ## Requisitos
 

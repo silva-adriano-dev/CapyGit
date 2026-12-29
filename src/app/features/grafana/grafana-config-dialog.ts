@@ -1,12 +1,15 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { DialogRef } from '@angular/cdk/dialog';
 import type { GrafanaConfigInput, GrafanaTestResult } from '../../../../shared/types';
+import type { BitwardenItemRef, SecretSource } from '../../../../shared/types';
 import { CAPYGIT_API, errorMessage } from '../../core/api/capygit-api';
+import { BitwardenPicker } from '../../shared/bitwarden-picker/bitwarden-picker';
 import { GrafanaStore } from './grafana.store';
 
 /** Endereço, usuário e senha do Grafana, com teste de conexão antes de salvar. */
 @Component({
   selector: 'app-grafana-config-dialog',
+  imports: [BitwardenPicker],
   styles: `
     .hint {
       margin: 0;
@@ -32,6 +35,19 @@ import { GrafanaStore } from './grafana.store';
       background: var(--capy-danger-soft);
     }
 
+    .sources {
+      display: flex;
+      gap: 16px;
+      font-size: 12px;
+    }
+
+    .sources label {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+      cursor: pointer;
+    }
+
     .dialog__actions .test {
       margin-right: auto;
     }
@@ -45,7 +61,7 @@ import { GrafanaStore } from './grafana.store';
           class="field__input mono"
           placeholder="https://grafana.suaempresa.com.br"
           [value]="url()"
-          (input)="url.set($any($event.target).value); result.set(null)"
+          (input)="onUrl($any($event.target).value)"
           cdkFocusInitial
         />
       </label>
@@ -58,21 +74,52 @@ import { GrafanaStore } from './grafana.store';
           (input)="user.set($any($event.target).value); result.set(null)"
         />
       </label>
-      <label class="field">
-        <span class="field__label">Senha</span>
-        <input
-          class="field__input mono"
-          type="password"
-          autocomplete="current-password"
-          [placeholder]="hasPassword ? '•••••••• (salva; deixe vazio para manter)' : ''"
-          [value]="password()"
-          (input)="password.set($any($event.target).value); result.set(null)"
+      <div class="field">
+        <span class="field__label">De onde vem a senha</span>
+        <div class="sources" role="radiogroup" aria-label="De onde vem a senha">
+          <label>
+            <input
+              type="radio"
+              name="source"
+              [checked]="source() === 'keyring'"
+              (change)="setSource('keyring')"
+            />
+            Digitar aqui
+          </label>
+          <label>
+            <input
+              type="radio"
+              name="source"
+              [checked]="source() === 'bitwarden'"
+              (change)="setSource('bitwarden')"
+            />
+            Item do Bitwarden
+          </label>
+        </div>
+      </div>
+      @if (source() === 'keyring') {
+        <label class="field">
+          <span class="field__label">Senha</span>
+          <input
+            class="field__input mono"
+            type="password"
+            autocomplete="current-password"
+            [placeholder]="hasPassword ? '•••••••• (salva; deixe vazio para manter)' : ''"
+            [value]="password()"
+            (input)="password.set($any($event.target).value); result.set(null)"
+          />
+        </label>
+        <p class="hint">
+          O mesmo usuário e senha da tela de login do Grafana. A senha fica guardada cifrada no
+          cofre de senhas do sistema e só é enviada para este endereço.
+        </p>
+      } @else {
+        <app-bitwarden-picker
+          [url]="url()"
+          [selected]="bitwardenItem()"
+          (selectedChange)="bitwardenItem.set($event); result.set(null)"
         />
-      </label>
-      <p class="hint">
-        O mesmo usuário e senha da tela de login do Grafana. A senha fica guardada cifrada no cofre
-        de senhas do sistema e só é enviada para este endereço.
-      </p>
+      }
       @if (result(); as result) {
         <p class="result" [class.result--ok]="result.ok" [class.result--error]="!result.ok">
           {{ result.message }}
@@ -96,19 +143,51 @@ export class GrafanaConfigDialog {
   private readonly grafana = inject(GrafanaStore);
 
   private readonly current = this.grafana.config();
-  protected readonly hasPassword = this.current?.hasPassword ?? false;
+  /** Segredo já guardado no cofre do sistema (com Bitwarden, a senha vem do item). */
+  protected readonly hasPassword =
+    (this.current?.hasPassword ?? false) && this.current?.source !== 'bitwarden';
+  protected readonly source = signal<SecretSource>(this.current?.source ?? 'keyring');
+  protected readonly bitwardenItem = signal<BitwardenItemRef | null>(
+    this.current?.bitwardenItem ?? null,
+  );
   protected readonly url = signal(this.current?.url ?? '');
   protected readonly user = signal(this.current?.user ?? '');
   protected readonly password = signal('');
   protected readonly result = signal<GrafanaTestResult | null>(null);
   protected readonly busy = signal<'test' | 'save' | null>(null);
   protected readonly filled = computed(
-    () => !!this.url().trim() && !!this.user().trim() && (this.hasPassword || !!this.password()),
+    () =>
+      !!this.url().trim() &&
+      !!this.user().trim() &&
+      (this.source() === 'bitwarden'
+        ? !!this.bitwardenItem()
+        : this.hasPassword || !!this.password()),
   );
 
+  protected onUrl(value: string): void {
+    this.url.set(value);
+    this.result.set(null);
+    // Outro servidor: o item escolhido era deste, então o vínculo é desfeito.
+    if (this.source() === 'bitwarden') this.bitwardenItem.set(null);
+  }
+
+  protected setSource(source: SecretSource): void {
+    this.source.set(source);
+    this.result.set(null);
+  }
+
   private input(): GrafanaConfigInput {
+    const item = this.bitwardenItem();
+    if (this.source() === 'bitwarden' && item) {
+      return { url: this.url(), user: this.user(), source: 'bitwarden', bitwardenItem: item.id };
+    }
     const password = this.password();
-    return { url: this.url(), user: this.user(), ...(password ? { password } : {}) };
+    return {
+      url: this.url(),
+      user: this.user(),
+      source: 'keyring',
+      ...(password ? { password } : {}),
+    };
   }
 
   protected async test(): Promise<void> {

@@ -12,6 +12,7 @@ import type {
   JenkinsTestResult,
 } from './jenkins';
 import type { TerminalSession, TerminalShell } from './terminal';
+import type { BitwardenItem, BitwardenStatus } from './bitwarden';
 import type {
   GrafanaBranchState,
   GrafanaConfigInput,
@@ -210,6 +211,12 @@ export interface IpcContract {
   'grafana:saveConfig': { request: GrafanaConfigInput; response: GrafanaConfigView };
   /** Testa a conexão com os dados do formulário, antes de salvar. */
   'grafana:test': { request: GrafanaConfigInput; response: GrafanaTestResult };
+  /** Bitwarden como origem da senha do Jenkins e do Grafana. Nenhum canal devolve senha. */
+  'bitwarden:status': { request: void; response: BitwardenStatus };
+  /** A sessão aberta fica só na memória do app, até fechar. */
+  'bitwarden:unlock': { request: { password: string }; response: BitwardenStatus };
+  /** Logins do cofre que batem com `query`; os do servidor de `url` vêm primeiro. */
+  'bitwarden:search': { request: { query: string; url: string }; response: BitwardenItem[] };
   /** Serviços gravados da branch, já tentando achar no Loki os jobs do Jenkins sem serviço. */
   'grafana:services': { request: RepoRequest & { branch: string }; response: GrafanaBranchState };
   /** Fontes Loki que o usuário pode consultar. */
@@ -355,6 +362,9 @@ const channels: Record<IpcChannel, true> = {
   'grafana:saveConfig': true,
   'grafana:test': true,
   'grafana:services': true,
+  'bitwarden:status': true,
+  'bitwarden:unlock': true,
+  'bitwarden:search': true,
   'grafana:datasources': true,
   'grafana:labels': true,
   'grafana:labelValues': true,

@@ -86,9 +86,10 @@ pub fn handle(ctx: &Ctx, channel: &str) -> Option<Reply> {
             ctx.state.updates.check();
             Ok(Value::Null)
         }
-        // Abre o instalador no modo de atualização e fecha o app para ele trocar os arquivos.
-        "update:install" => {
-            if ctx.state.updates.install(false) {
+        // Baixa a versão nova, confere, abre o instalador e fecha o app para ele trocar os
+        // arquivos.
+        "update:install" => (|| {
+            if ctx.state.updates.download_and_install()? {
                 let app = ctx.app.clone();
                 std::thread::spawn(move || {
                     std::thread::sleep(std::time::Duration::from_millis(300));
@@ -96,7 +97,7 @@ pub fn handle(ctx: &Ctx, channel: &str) -> Option<Reply> {
                 });
             }
             Ok(Value::Null)
-        }
+        })(),
         "askpass:answer" => (|| {
             let id = v::text(f("id"), "id", false)?;
             let answer = match f("answer") {

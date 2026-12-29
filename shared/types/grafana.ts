@@ -1,12 +1,14 @@
+import type { SecretSourceInput, SecretSourceView } from './bitwarden';
+
 /** Conexão com o Grafana como a interface a vê: a senha nunca volta para o renderer. */
-export interface GrafanaConfigView {
+export interface GrafanaConfigView extends SecretSourceView {
   readonly url: string;
   readonly user: string;
   readonly hasPassword: boolean;
 }
 
 /** O que a interface envia para salvar ou testar; sem `password`, mantém a já salva. */
-export interface GrafanaConfigInput {
+export interface GrafanaConfigInput extends SecretSourceInput {
   readonly url: string;
   readonly user: string;
   readonly password?: string;

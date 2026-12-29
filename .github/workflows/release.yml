@@ -19,6 +19,8 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm test
+      # A versão precisa ter as novidades escritas: a release e o app mostram essa lista.
+      - run: node build/novidades.mts "${GITHUB_REF_NAME#v}"
       - name: Dependências do Tauri
         run: |
           sudo apt-get update
@@ -117,6 +119,45 @@ jobs:
             "sha512: $sha512",
             "releaseDate: '$data'"
           ) | Set-Content -Encoding utf8NoBOM release/latest.yml
+      # Microsoft Store: o mesmo app, compilado sem a atualização pelo GitHub (a loja atualiza),
+      # num pacote MSIX que a loja assina. Só roda com os dados do Partner Center configurados
+      # nas variáveis (ou secrets) do repositório. Não vai para a release: é enviado pelo Partner Center.
+      - name: Pacote da Microsoft Store (MSIX)
+        id: loja
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          MSIX_IDENTITY_NAME: ${{ secrets.MSIX_IDENTITY_NAME || vars.MSIX_IDENTITY_NAME }}
+          MSIX_PUBLISHER: ${{ secrets.MSIX_PUBLISHER || vars.MSIX_PUBLISHER }}
+          MSIX_PUBLISHER_NAME: ${{ secrets.MSIX_PUBLISHER_NAME || vars.MSIX_PUBLISHER_NAME }}
+        run: |
+          if (-not $env:MSIX_IDENTITY_NAME -or -not $env:MSIX_PUBLISHER -or -not $env:MSIX_PUBLISHER_NAME) {
+            Write-Output "::warning::Pacote da Microsoft Store não gerado: faltam MSIX_IDENTITY_NAME, MSIX_PUBLISHER ou MSIX_PUBLISHER_NAME."
+            exit 0
+          }
+          $v = "$env:GITHUB_REF_NAME".TrimStart('v')
+          npx tauri build --no-bundle --features loja
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $pacote = "msix"
+          New-Item -ItemType Directory -Force $pacote, loja | Out-Null
+          Copy-Item src-tauri/target/release/capygit.exe $pacote
+          Copy-Item build/msix/Assets "$pacote/Assets" -Recurse
+          (Get-Content build/msix/AppxManifest.xml -Raw).
+            Replace('__NOME__', $env:MSIX_IDENTITY_NAME).
+            Replace('__PUBLICADOR__', $env:MSIX_PUBLISHER).
+            Replace('__NOME_PUBLICADOR__', $env:MSIX_PUBLISHER_NAME).
+            Replace('__VERSAO__', "$v.0") | Set-Content -Encoding utf8 "$pacote/AppxManifest.xml"
+          $makeappx = (Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\makeappx.exe" |
+            Sort-Object FullName -Descending | Select-Object -First 1).FullName
+          & $makeappx pack /d $pacote /p "loja/CapyGit-$v-microsoft-store.msix" /o
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          "gerado=true" >> $env:GITHUB_OUTPUT
+      - uses: actions/upload-artifact@v4
+        if: steps.loja.outputs.gerado == 'true'
+        with:
+          name: microsoft-store
+          path: loja/*.msix
+          if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
           name: instaladores-${{ matrix.os }}
@@ -132,14 +173,21 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      # O script das novidades lê o arquivo TypeScript direto (Node 24 tira os tipos sozinho).
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
       - uses: actions/download-artifact@v4
         with:
           path: instaladores
+          pattern: instaladores-*
           merge-multiple: true
       - name: Criar release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          # "Novidades" primeiro: o CapyGit instalado mostra essa lista antes de atualizar.
+          { node build/novidades.mts "${GITHUB_REF_NAME#v}"; cat .github/notas-da-versao.md; } > notas.md
           gh release create "$GITHUB_REF_NAME" instaladores/* \
             --title "CapyGit $GITHUB_REF_NAME" \
-            --notes-file .github/notas-da-versao.md
+            --notes-file notas.md
